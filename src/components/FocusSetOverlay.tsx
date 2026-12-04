@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getFocusIntervalProgress, startFocusInterval, toggleFocusIntervalPause, type FocusInterval } from '../utils/focusInterval';
 import { DISCOMFORT_AREAS } from '../utils/workoutAnalytics';
+import { parseFocusSetInput, type FocusSetEdits } from '../utils/focusSetInput';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, Clock, Minus, Pause, Plus, Play, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Minus, Minimize2, Pause, Plus, Play, RotateCcw, X } from 'lucide-react';
 import { EXERCISE_GIF_MAP } from '../data/exerciseCatalog';
 import { soundService } from '../services/audioService';
 import type { ActiveExerciseSession, DayType, WorkoutSet } from '../types';
@@ -21,14 +22,18 @@ interface FocusSetOverlayProps {
   exerciseCount: number;
   dayType?: DayType;
   showIntroduction: boolean;
+  isVisible?: boolean;
   barbellWeight: number;
   onConfirmIntroduction: () => void;
   onClose: () => void;
+  onMinimize?: () => void;
+  onCopyPrevious?: () => void;
+  skipRpePrompt?: boolean;
   onWeightDelta: (delta: number) => void;
   onRepsDelta: (delta: number) => void;
   onDurationDelta: (deltaSeconds: number) => void;
   onReportDiscomfort?: (area?: string) => void;
-  onComplete: () => void;
+  onComplete: (rpe?: number, edits?: FocusSetEdits) => void;
 }
 
 function formatMmSs(total: number): string {
@@ -87,9 +92,13 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
   exerciseCount,
   dayType,
   showIntroduction,
+  isVisible = true,
   barbellWeight,
   onConfirmIntroduction,
   onClose,
+  onMinimize,
+  onCopyPrevious,
+  skipRpePrompt,
   onWeightDelta,
   onRepsDelta,
   onDurationDelta,
@@ -97,6 +106,16 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
   onComplete
 }) => {
   const prev = previousSetFor(set, exercise.previousPerformance?.sets);
+  const [quickRpe, setQuickRpe] = useState<number>();
+  const edits = React.useRef<FocusSetEdits>({});
+  const directEdit = (field: keyof FocusSetEdits, value: number, current: number, update: (delta: number) => void) => {
+    edits.current[field] = value;
+    update(value - current);
+  };
+  const step = (field: keyof FocusSetEdits, delta: number, update: (delta: number) => void) => {
+    delete edits.current[field];
+    update(delta);
+  };
   const isTrial = isWarmupSet(set);
   const warmupCount = exercise.sets.filter(isWarmupSet).length;
   const phaseLabel = getFocusSetPhaseLabel({
@@ -163,13 +182,13 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
   };
 
   const { containerRef, dialogProps } = useDialogA11y({
-    isOpen: typeof document !== 'undefined',
+    isOpen: isVisible && typeof document !== 'undefined',
     onClose,
     titleId: 'focus-set-title'
   });
 
   const { containerRef: animContainerRef, dialogProps: animDialogProps } = useDialogA11y({
-    isOpen: typeof document !== 'undefined' && animationOpen,
+    isOpen: isVisible && typeof document !== 'undefined' && animationOpen,
     onClose: () => setAnimationOpen(false),
     titleId: 'focus-animation-title'
   });
@@ -180,7 +199,7 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
     return () => clearInterval(id);
   }, [showIntroduction, animationOpen]);
 
-  if (typeof document === 'undefined') return null;
+  if (!isVisible || typeof document === 'undefined') return null;
 
   return createPortal(
     <div ref={containerRef} {...dialogProps} className="fixed inset-0 z-[220] h-[100dvh] bg-forge-base flex flex-col text-forge-text animate-fade-in">
@@ -202,6 +221,10 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
             <span className="block text-[10px] font-mono uppercase tracking-wider text-muted">отдых</span>
             <span className="text-xs text-forge-text font-mono font-bold tabular-nums">{restHint}с</span>
           </div>
+          {onMinimize && <button type="button" aria-label="Свернуть тренировку" onClick={onMinimize}
+            className="btn-secondary min-h-[44px] min-w-[44px] flex items-center justify-center">
+            <Minimize2 className="h-5 w-5" aria-hidden="true" />
+          </button>}
         </div>
         <div
           className="flex items-center gap-1"
@@ -335,6 +358,13 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
 
             {!showIntroduction && (
               <div className="space-y-2.5">
+                <p className="text-xs text-forge-secondary">Нажми на число, чтобы ввести значение вручную.</p>
+                {prev && onCopyPrevious && <button type="button" onClick={() => {
+                  edits.current = {};
+                  onCopyPrevious();
+                }} className="min-h-[44px] w-full px-3 btn-secondary text-xs font-bold">
+                  Как прошлый подход
+                </button>}
                 {!isBodyweight && (
                   <FocusStepper
                     label={
@@ -347,9 +377,9 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                             : 'Вес · кг'
                     }
                     value={set.weight}
-                    onCommitDirect={nextVal => onWeightDelta(nextVal - set.weight)}
-                    onMinus={() => onWeightDelta(-exercise.weightStep || -2.5)}
-                    onPlus={() => onWeightDelta(+(exercise.weightStep || 2.5))}
+                    onCommitDirect={value => directEdit('weight', value, set.weight, onWeightDelta)}
+                    onMinus={() => step('weight', -exercise.weightStep || -2.5, onWeightDelta)}
+                    onPlus={() => step('weight', exercise.weightStep || 2.5, onWeightDelta)}
                   />
                 )}
                 {plateResult && <PlateLoadingGuide result={plateResult} targetWeight={set.weight} barbellWeight={barbellWeight} />}
@@ -414,9 +444,12 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                     </div>
                     <FocusStepper
                       label="Длительность"
+                      value={set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60}
                       displayValue={formatDuration(set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60)}
-                      onMinus={() => onDurationDelta(-durationStep)}
-                      onPlus={() => onDurationDelta(durationStep)}
+                      integerOnly
+                      onCommitDirect={value => directEdit('durationSeconds', value, set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60, onDurationDelta)}
+                      onMinus={() => step('durationSeconds', -durationStep, onDurationDelta)}
+                      onPlus={() => step('durationSeconds', durationStep, onDurationDelta)}
                     />
                   </>
                 ) : (
@@ -424,18 +457,30 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                     label="Повторения"
                     value={set.reps}
                     integerOnly
-                    onCommitDirect={nextVal => onRepsDelta(nextVal - set.reps)}
-                    onMinus={() => onRepsDelta(-1)}
-                    onPlus={() => onRepsDelta(+1)}
+                    onCommitDirect={value => directEdit('reps', value, set.reps, onRepsDelta)}
+                    onMinus={() => step('reps', -1, onRepsDelta)}
+                    onPlus={() => step('reps', 1, onRepsDelta)}
                   />
                 )}
               </div>
             )}
           </div>
 
+          {!showIntroduction && !isTrial && !skipRpePrompt && (
+            <div className="surface-inset p-2" role="group" aria-label="Быстрый выбор RPE">
+              <p className="px-1 text-xs text-forge-secondary">RPE</p>
+              <div className="mt-1 grid grid-cols-5 gap-1">
+                {[6, 7, 8, 9, 10].map(rpe => (
+                  <button type="button" key={rpe} aria-label={`RPE ${rpe}`} aria-pressed={quickRpe === rpe}
+                    className={cn('min-h-[44px] min-w-[44px] text-sm font-bold', quickRpe === rpe ? 'btn-accent' : 'btn-secondary')}
+                    onClick={() => setQuickRpe(value => value === rpe ? undefined : rpe)}>{rpe}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <button
             type="button"
-            onClick={showIntroduction ? onConfirmIntroduction : onComplete}
+            onClick={() => showIntroduction ? onConfirmIntroduction() : onComplete(quickRpe, edits.current)}
             className={cn(
               'sticky bottom-0 z-10 w-full py-4 font-black text-base sm:text-lg uppercase tracking-wide flex items-center justify-center gap-2 min-h-[60px]',
               set.completed ? 'btn-secondary text-muted' : 'btn-accent'
@@ -515,21 +560,6 @@ function FocusStepper({
   const [editingDirect, setEditingDirect] = useState(false);
   const [draft, setDraft] = useState('');
 
-  const commitDraft = () => {
-    if (!onCommitDirect || value === undefined) {
-      setEditingDirect(false);
-      return;
-    }
-    const parsed = Number(draft.replace(',', '.'));
-    if (Number.isFinite(parsed) && parsed >= 0) {
-      const normalized = integerOnly ? Math.round(parsed) : Math.round(parsed * 10) / 10;
-      if (normalized !== value) {
-        onCommitDirect(normalized);
-      }
-    }
-    setEditingDirect(false);
-  };
-
   return (
     <div className="surface-card p-2.5 flex items-center justify-between gap-2.5">
       <button
@@ -544,18 +574,22 @@ function FocusStepper({
         <p className="forge-section-label truncate">{label}</p>
         {editingDirect && onCommitDirect && value !== undefined ? (
           <input
-            type="number"
+            type="text"
             inputMode={integerOnly ? 'numeric' : 'decimal'}
             autoFocus
             value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onBlur={commitDraft}
+            onChange={e => {
+              const next = e.target.value;
+              setDraft(next);
+              const normalized = parseFocusSetInput(next, integerOnly);
+              if (normalized !== undefined && normalized !== value) onCommitDirect(normalized);
+            }}
+            onBlur={() => setEditingDirect(false)}
             onKeyDown={e => {
-              if (e.key === 'Enter') commitDraft();
-              if (e.key === 'Escape') setEditingDirect(false);
+              if (e.key === 'Enter') setEditingDirect(false);
             }}
             aria-label={`Точное значение: ${label}`}
-            className="w-full mt-0.5 text-center font-mono text-3xl font-black bg-forge-base border border-accent rounded text-forge-text tabular-nums"
+            className="w-full min-h-[44px] mt-0.5 text-center font-mono text-3xl font-black bg-forge-base border border-accent rounded text-forge-text tabular-nums"
           />
         ) : onCommitDirect && value !== undefined ? (
           <button

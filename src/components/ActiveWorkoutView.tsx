@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Clock, Focus, Link2, Plus, X, Zap } from 'lucide-react';
+import { CheckCircle2, Clock, Focus, Link2, Minimize2, Plus, X, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { roundWeight } from '../utils/roundWeight';
 import type {
@@ -18,6 +18,7 @@ import { calculateVolume, evaluateDoubleProgression } from '../services/progress
 import { getCounterweightDeload } from '../utils/deload';
 import { getDurationTarget } from '../utils/durationProgression';
 import { usesSeparateTemplateWeight } from '../utils/templateWeights';
+import { applyFocusSetEdits, shouldPromptForSetRpe, shouldShowFocusIntroduction, type FocusSetEdits } from '../utils/focusSetInput';
 import { storageService } from '../services/storageService';
 import type { CatalogExerciseItem } from '../data/exerciseCatalog';
 import { buildModeExercisePlan, isCompoundExercise, isModeWeightExempt, roundToExerciseStep } from '../utils/heavyLight';
@@ -65,6 +66,8 @@ interface ActiveWorkoutViewProps {
   onUpdateExercises: (exercises: ActiveExerciseSession[]) => void;
   onFinishWorkout: (completed: CompletedWorkout) => boolean;
   onCancelWorkout: () => void;
+  onMinimizeWorkout?: () => void;
+  isVisible?: boolean;
   onTriggerRestTimer: (seconds: number, nextUp?: string) => void;
   isRestTimerOpen?: boolean;
   /** Bumps when rest timer hits 0 — reopen focus for next set */
@@ -127,6 +130,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   onUpdateExercises,
   onFinishWorkout,
   onCancelWorkout,
+  onMinimizeWorkout,
+  isVisible = true,
   onTriggerRestTimer,
   isRestTimerOpen = false,
   restResumeNonce = 0,
@@ -145,6 +150,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   useEffect(() => {
+    if (!isVisible) return;
     wakeLockService.requestWakeLock();
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') wakeLockService.requestWakeLock();
@@ -154,7 +160,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       wakeLockService.releaseWakeLock();
     };
-  }, []);
+  }, [isVisible]);
 
   const [autoToast, setAutoToast] = useState<string | null>(null);
   const autoToastTimerRef = useRef<number | null>(null);
@@ -182,16 +188,16 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     buttonLabel: string;
   } | null>(null);
 
-  const completeSetWithRpe = (exIdx: number, setIdx: number, rpe?: number) => {
-    const targetSet = exercises[exIdx].sets[setIdx];
+  const completeSetWithRpe = (exIdx: number, setIdx: number, rpe?: number, source = exercises) => {
+    const targetSet = source[exIdx].sets[setIdx];
     const warmup = isWarmupSet(targetSet);
-    let next = patchSet(exercises, exIdx, setIdx, s => ({
+    let next = patchSet(source, exIdx, setIdx, s => ({
       ...s,
       completed: true,
       rpe: warmup ? undefined : rpe ?? s.rpe
     }));
 
-    let restTime = warmup ? 30 : exercises[exIdx].restSeconds || settings.defaultRestSeconds || 90;
+    let restTime = warmup ? 30 : source[exIdx].restSeconds || settings.defaultRestSeconds || 90;
 
     if (!warmup && rpe !== undefined) {
       if (workoutMode === 'calibration') {
@@ -272,16 +278,18 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     onTriggerRestTimer(restTime, nextUp);
   };
 
-  const toggleSetComplete = (exIdx: number, setIdx: number) => {
-    const targetSet = exercises[exIdx].sets[setIdx];
+  const toggleSetComplete = (exIdx: number, setIdx: number, rpe?: number, edits?: FocusSetEdits) => {
+    const source = edits && Object.keys(edits).length ? patchSet(exercises, exIdx, setIdx, set => applyFocusSetEdits(set, edits)) : exercises;
+    const targetSet = source[exIdx].sets[setIdx];
     if (targetSet.completed) {
       onUpdateExercises(patchSet(exercises, exIdx, setIdx, s => ({ ...s, completed: false })));
       return;
     }
-    if (isWarmupSet(targetSet)) {
-      completeSetWithRpe(exIdx, setIdx);
+    if (!shouldPromptForSetRpe(targetSet, settings.skipRpePrompt, rpe)) {
+      completeSetWithRpe(exIdx, setIdx, rpe, source);
       return;
     }
+    if (source !== exercises) onUpdateExercises(source);
     setRpeTarget({ exIdx, setIdx });
   };
 
@@ -315,7 +323,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     );
   };
 
-  const copyPreviousSet = (exIdx: number, setIdx: number) => {
+  const copyPreviousSet = (exIdx: number, setIdx: number, includeEffort = true) => {
     const prev = previousSetFor(exercises[exIdx].sets[setIdx], exercises[exIdx].previousPerformance?.sets);
     if (!prev) return;
     onUpdateExercises(
@@ -324,7 +332,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         weight: prev.weight,
         reps: prev.reps,
         durationSeconds: prev.durationSeconds,
-        rpe: prev.rpe ?? s.rpe
+        rpe: includeEffort ? prev.rpe ?? s.rpe : s.rpe
       }))
     );
     soundService.haptic('copyPrevious', settings.vibrationEnabled);
@@ -885,7 +893,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   );
 
   return (
-    <div className="min-h-[100dvh] bg-forge-base pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-forge-text">
+    <div hidden={!isVisible} className="min-h-[100dvh] bg-forge-base pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-forge-text">
       <div className="sticky top-0 z-40 bg-forge-base border-b-2 border-[var(--border-strong)]">
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 flex items-center gap-3">
@@ -930,13 +938,10 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
             >
               <Focus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              onClick={() => setShowCancelConfirm(true)}
-              className="px-3 py-2.5 min-h-[48px] text-xs btn-ghost hover:text-[var(--danger-text)] hover:border-[var(--danger-border)]"
-            >
-              Отмена
-            </button>
+            {onMinimizeWorkout && <button type="button" onClick={onMinimizeWorkout} aria-label="Свернуть тренировку"
+              className="min-h-[48px] min-w-[48px] btn-secondary flex items-center justify-center">
+              <Minimize2 className="w-4 h-4" aria-hidden="true" />
+            </button>}
           </div>
         </div>
         <div className="h-[3px] w-full bg-[var(--bg-surface-inset)]" aria-hidden="true">
@@ -955,7 +960,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </div>
       )}
 
-      {autoToast && createPortal(
+      {isVisible && autoToast && createPortal(
         <div
           role="status"
           aria-live="polite"
@@ -1045,6 +1050,10 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         >
           <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Добавить упражнение
         </button>
+        <button type="button" onClick={() => setShowCancelConfirm(true)}
+          className="w-full min-h-[44px] mt-3 btn-ghost text-xs text-[var(--danger-text)]">
+          Отменить тренировку
+        </button>
       </div>
 
       {/* Sticky bottom CTAs — Navigation hidden during active workout; pad for safe-area only */}
@@ -1080,17 +1089,21 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
 
       {focusMode && focusTarget && !isRestTimerOpen && !rpeTarget && (
         <FocusSetOverlay
+          isVisible={isVisible}
           key={`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].sets[focusTarget.setIdx].id}`}
           exerciseNumber={focusTarget.exIdx + 1}
           exerciseCount={exercises.length}
           dayType={dayType}
           barbellWeight={settings.barbellWeightKg || 20}
-          showIntroduction={focusTarget.exIdx > 0 && !introducedExercises.has(`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].exerciseId}`)}
+          showIntroduction={shouldShowFocusIntroduction(settings.focusIntroEnabled, focusTarget.exIdx, introducedExercises.has(`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].exerciseId}`))}
           onConfirmIntroduction={() => setIntroducedExercises(previous => new Set(previous).add(`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].exerciseId}`))}
           exercise={exercises[focusTarget.exIdx]}
           set={exercises[focusTarget.exIdx].sets[focusTarget.setIdx]}
           setIndex={focusTarget.setIdx}
           onClose={() => setFocusMode(false)}
+          onMinimize={onMinimizeWorkout}
+          onCopyPrevious={() => copyPreviousSet(focusTarget.exIdx, focusTarget.setIdx, false)}
+          skipRpePrompt={settings.skipRpePrompt}
           onWeightDelta={(delta) => updateSetWeight(focusTarget.exIdx, focusTarget.setIdx, delta)}
           onRepsDelta={(delta) => updateSetReps(focusTarget.exIdx, focusTarget.setIdx, delta)}
           onDurationDelta={(delta) => updateSetDuration(focusTarget.exIdx, focusTarget.setIdx, delta)}
@@ -1105,8 +1118,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
             setFocusMode(false);
             if (area) setSwappingExIndex(focusTarget.exIdx);
           }}
-          onComplete={() => {
-            toggleSetComplete(focusTarget.exIdx, focusTarget.setIdx);
+          onComplete={(rpe, edits) => {
+            toggleSetComplete(focusTarget.exIdx, focusTarget.setIdx, rpe, edits);
             setForcedFocus(null);
           }}
         />

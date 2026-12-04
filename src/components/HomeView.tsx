@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { Clock, Dumbbell, Play, RefreshCw, AlertTriangle, Target, Sparkles, ChevronRight } from 'lucide-react';
+import { Clock, Dumbbell, Play, RefreshCw, AlertTriangle, Target, Sparkles } from 'lucide-react';
 import type {
   ActiveProgram,
   CompletedWorkout,
@@ -99,16 +99,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [applyBreakIntro, setApplyBreakIntro] = useState(true);
   const [calibrationNotice, setCalibrationNotice] = useState<string | null>(null);
   const [manualDayType, setManualDayType] = useState<DayType | null>(null);
+  const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   const overlayOpen = setupOpen || !!checkinTemplate || programEditorOpen || quickCalibrationOpen || aiCoachOpen;
 
   React.useEffect(() => {
     onSetupVisibilityChange?.(overlayOpen);
   }, [overlayOpen, onSetupVisibilityChange]);
 
-  const nextTemplate = useMemo(
+  const suggestedTemplate = useMemo(
     () => pickTodaysTemplate(templates, activeProgram, history),
     [templates, activeProgram, history]
   );
+  const programDays = (activeProgram?.templateIds ?? []).flatMap(id => templates.filter(template => template.id === id));
+  const nextTemplate = programDays.find(template => template.id === selectedDayId) ?? suggestedTemplate;
 
   const autoDayType = useMemo(
     () => pickNextDayType(activeProgram, history),
@@ -145,6 +148,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const lastProgramWorkoutId = programHistory[0]?.id;
   React.useEffect(() => {
     setManualDayType(null);
+    setSelectedDayId(null);
   }, [activeProgram?.alternateHeavyLight, lastProgramWorkoutId]);
 
   const effectiveDayType: DayType | undefined = activeProgram?.alternateHeavyLight
@@ -301,6 +305,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <p className="text-sm text-forge-secondary mt-1.5 leading-snug">
           {nextTemplate ? nextTemplate.description : 'Добавьте тренировку в настройках программы.'}
         </p>
+
+        {programDays.length > 1 && !hasActiveWorkout && (
+          <label className="mt-3 block text-xs text-forge-secondary">
+            День программы
+            <select aria-label="День программы" value={nextTemplate?.id ?? ''} onChange={event => setSelectedDayId(event.target.value)}
+              className="mt-1 w-full min-w-0 min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded p-2 text-base text-forge-text">
+              {programDays.map((template, index) => <option key={template.id} value={template.id}>{index + 1}. {template.name}</option>)}
+            </select>
+          </label>
+        )}
 
         {nextTemplate && (
           <div className="grid grid-cols-3 gap-2 mt-4">
@@ -464,6 +478,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {onStartCalibration && (
                   <button
                     type="button"
+                    disabled={hasActiveWorkout}
                     onClick={() => onStartCalibration(activeProgram?.gymProfile || settings.gymProfile)}
                     className="min-h-[44px] px-3 rounded border-2 border-accent bg-[var(--accent-surface)] text-xs font-bold text-accent"
                   >
@@ -572,47 +587,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
           </section>
 
-          {activeProgram && (
-            <section className="pt-1">
-              <p className="forge-section-label mb-2.5">Тренировки плана (нажмите для запуска)</p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {activeProgram.templateIds.map((id, i) => {
-                  const t = templates.find(x => x.id === id);
-                  if (!t) return null;
-                  const isNext = nextTemplate?.id === t.id;
-                  const lastDone = programHistory.find(h => h.templateId === t.id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => beginFlow(t)}
-                      className={cn(
-                        'w-full text-left p-3 flex items-center justify-between gap-3 interactive-row rounded border',
-                        isNext
-                          ? 'bg-[var(--accent-surface)] border-accent rail-accent text-forge-text'
-                          : 'surface-inset text-forge-text hover:border-[var(--border-strong)]'
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono text-muted">ДЕНЬ {i + 1}</span>
-                          {isNext && <span className="text-[11px] font-mono font-bold uppercase text-accent">Следующая</span>}
-                        </div>
-                        <p className="font-bold text-sm truncate mt-0.5">{t.name}</p>
-                        <p className="text-xs text-muted truncate mt-0.5">{t.description}</p>
-                        {lastDone && (
-                          <p className="text-xs text-muted mt-1">
-                            Прошлая: {new Date(lastDone.endTime).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
-                          </p>
-                        )}
-                      </div>
-                      <ChevronRight className={cn('w-4 h-4 shrink-0', isNext ? 'text-accent' : 'text-muted')} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </div>
       </details>
 

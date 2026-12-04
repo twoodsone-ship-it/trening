@@ -292,6 +292,8 @@ export interface AppSettings {
   voiceEnabled: boolean;
   audioDuckingEnabled?: boolean;
   focusModeDefault: boolean;
+  focusIntroEnabled?: boolean;
+  skipRpePrompt?: boolean;
   defaultRestSeconds: number;
   barbellWeightKg: number;
   /** @deprecated The interface currently supports kilograms only. */

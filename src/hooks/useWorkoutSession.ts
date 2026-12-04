@@ -25,6 +25,7 @@ import { buildProgramTemplates, getEffectiveProgramCycle } from '../data/program
 import { createProgressiveWarmupSets, createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
 import { cancelActiveWorkoutSession } from '../utils/activeWorkoutSession';
+import { restTimerStorage } from '../utils/restTimerStorage';
 import { isValidExerciseSession } from '../utils/sessionValidation';
 import {
   applyAiCoachRecommendations,
@@ -296,14 +297,15 @@ export function useWorkoutSession() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
   const [history, setHistory] = useState<CompletedWorkout[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(storageService.getSettings());
+  const [settings, setSettings] = useState<AppSettings>(() => storageService.getSettings());
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
   const [activeWorkout, setActiveWorkout] = useState<ActiveWorkout | null>(() => storageService.getActiveWorkout());
   const [isViewActiveWorkout, setIsViewActiveWorkout] = useState(() => storageService.getActiveWorkout() !== null);
   const [pendingSummary, setPendingSummary] = useState<CompletedWorkout | null>(null);
-  const [restTimerSeconds, setRestTimerSeconds] = useState(90);
+  const [restTimerSeconds, setRestTimerSeconds] = useState(() => restTimerStorage.remainingSeconds() || 90);
+  const [restTimerDeadline, setRestTimerDeadline] = useState(() => restTimerStorage.getEndsAt() ?? undefined);
   const [restTimerNextUp, setRestTimerNextUp] = useState<string | undefined>(undefined);
-  const [isRestTimerOpen, setIsRestTimerOpen] = useState(false);
+  const [isRestTimerOpen, setIsRestTimerOpen] = useState(() => Boolean(activeWorkout && (restTimerStorage.remainingSeconds() ?? 0) > 0));
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [finishError, setFinishError] = useState(false);
   const [aiCoachBackupCount, setAiCoachBackupCount] = useState(() => getAiCoachBackups().length);
@@ -317,7 +319,7 @@ export function useWorkoutSession() {
 
     const savedActive = storageService.getActiveWorkout();
     setActiveWorkout(savedActive);
-    setIsViewActiveWorkout(Boolean(savedActive));
+    if (!savedActive) setIsViewActiveWorkout(false);
   }, []);
 
   useEffect(() => {
@@ -384,6 +386,7 @@ export function useWorkoutSession() {
     dayType?: DayType,
     workoutOptions: { applyBreakIntro?: boolean } = {}
   ) => {
+    if (activeWorkout) return;
     setPendingSummary(null);
     const cycle = activeProgram ? getEffectiveProgramCycle(activeProgram, history) : null;
     const resolvedDayType = dayType ?? pickNextDayType(activeProgram, history);
@@ -420,9 +423,10 @@ export function useWorkoutSession() {
       )
     });
     setIsViewActiveWorkout(true);
-  }, [activeProgram, history, templates, settings.heavyLightConfig, settings.heavyCompoundOnly, settings.barbellWeightKg, settings.separateTemplateWeights]);
+  }, [activeWorkout, activeProgram, history, templates, settings.heavyLightConfig, settings.heavyCompoundOnly, settings.barbellWeightKg, settings.separateTemplateWeights]);
 
   const startCalibrationWorkout = useCallback((gymOverride?: GymProfile) => {
+    if (activeWorkout) return;
     setPendingSummary(null);
     const gym = gymOverride || activeProgram?.gymProfile || settings.gymProfile || 'full';
     const currentTemplates = storageService.getTemplates();
@@ -435,7 +439,7 @@ export function useWorkoutSession() {
       exercises: buildCalibrationWorkoutExercises(gym, currentTemplates)
     });
     setIsViewActiveWorkout(true);
-  }, [activeProgram?.gymProfile, settings.gymProfile]);
+  }, [activeWorkout, activeProgram?.gymProfile, settings.gymProfile]);
 
   const applyQuickCalibration = useCallback((
     inputs: CalibrationInput[],
@@ -616,6 +620,9 @@ export function useWorkoutSession() {
   }, []);
 
   const triggerRestTimer = useCallback((seconds: number, nextUp?: string) => {
+    const deadline = Date.now() + seconds * 1000;
+    restTimerStorage.setEndsAt(deadline);
+    setRestTimerDeadline(deadline);
     setRestTimerSeconds(seconds);
     setRestTimerNextUp(nextUp);
     setIsRestTimerOpen(true);
@@ -651,6 +658,7 @@ export function useWorkoutSession() {
     dismissSummary,
     previousVolumeForTemplate,
     restTimerSeconds,
+    restTimerDeadline,
     restTimerNextUp,
     isRestTimerOpen,
     setIsRestTimerOpen,

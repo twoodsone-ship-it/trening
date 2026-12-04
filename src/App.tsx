@@ -69,6 +69,7 @@ export const App: React.FC = () => {
     dismissSummary,
     previousVolumeForTemplate,
     restTimerSeconds,
+    restTimerDeadline,
     restTimerNextUp,
     isRestTimerOpen,
     setIsRestTimerOpen,
@@ -139,15 +140,17 @@ export const App: React.FC = () => {
       <PWAInstallBanner />
 
       <main className="flex-1">
-        {isViewActiveWorkout && activeWorkout ? (
+        {activeWorkout && (
           <>
-          {finishError && <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded border-2 border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 shadow-[var(--shadow-hard-md)]">
+          {isViewActiveWorkout && finishError && <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded border-2 border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 shadow-[var(--shadow-hard-md)]">
             <button type="button" onClick={dismissFinishError} aria-label="Закрыть ошибку" className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded text-xl text-[var(--danger-text)]">×</button>
             <p className="pr-11 text-sm font-semibold text-[var(--danger-text)]">Не удалось сохранить тренировку. Она останется открытой и сохранённой на этом устройстве.</p>
             <button type="button" onClick={() => { const blob = new Blob([storageService.exportBackupJson()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(link); link.click(); document.body.removeChild(link); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="mt-3 min-h-[48px] rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 text-sm font-bold text-forge-text">Скачать резервную копию JSON</button>
           </div>}
           <Suspense fallback={<div className="min-h-screen bg-app-atmosphere" />}>
             <ActiveWorkoutView
+              isVisible={isViewActiveWorkout}
+              onMinimizeWorkout={() => setIsViewActiveWorkout(false)}
               workoutName={activeWorkout.templateName}
               templateId={activeWorkout.templateId}
               readiness={activeWorkout.readiness}
@@ -168,7 +171,8 @@ export const App: React.FC = () => {
             />
           </Suspense>
           </>
-        ) : (
+        )}
+        {(!isViewActiveWorkout || !activeWorkout) && (
           <>
             {activeTab === 'home' && (
               <HomeView
@@ -236,7 +240,8 @@ export const App: React.FC = () => {
           soundEnabled={settings.soundEnabled}
           vibrationEnabled={settings.vibrationEnabled}
           voiceEnabled={settings.voiceEnabled}
-          clearBottomNav={!isViewActiveWorkout && !programSetupOpen}
+          deadline={restTimerDeadline}
+          forceCompact={!isViewActiveWorkout}
           nextUp={restTimerNextUp}
         />
 

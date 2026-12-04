@@ -348,6 +348,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between p-3.5 gap-3">
+                <span className="font-semibold text-sm text-forge-text">Вступление в фокус-режиме</span>
+                {renderToggle(settings.focusIntroEnabled !== false, () => onUpdateSettings({
+                  ...settings, focusIntroEnabled: settings.focusIntroEnabled === false
+                }), 'Вступление в фокус-режиме')}
+              </div>
+              <div className="flex items-center justify-between p-3.5 gap-3">
+                <span className="font-semibold text-sm text-forge-text">Не спрашивать RPE</span>
+                {renderToggle(settings.skipRpePrompt === true, () => onUpdateSettings({
+                  ...settings, skipRpePrompt: !settings.skipRpePrompt
+                }), 'Не спрашивать RPE')}
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 gap-3">
                 <div>
                   <span className="font-semibold text-sm text-forge-text block">Раздельные веса по дням</span>
                   <span className="text-xs text-muted">Для разных диапазонов повторений в сплитах на 5–6 дней</span>

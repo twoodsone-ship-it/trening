@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Plus, Minus } from 'lucide-react';
+import { Play, Pause, Plus, Minus, Minimize2, Maximize2, X } from 'lucide-react';
 import { soundService } from '../services/audioService';
 import { restTimerStorage } from '../utils/restTimerStorage';
 import { cn } from '../utils/cn';
@@ -15,7 +15,8 @@ interface RestTimerProps {
   soundEnabled?: boolean;
   vibrationEnabled?: boolean;
   voiceEnabled?: boolean;
-  clearBottomNav?: boolean;
+  deadline?: number;
+  forceCompact?: boolean;
   nextUp?: string;
 }
 
@@ -54,12 +55,15 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   soundEnabled = true,
   vibrationEnabled = true,
   voiceEnabled = true,
+  deadline,
+  forceCompact = false,
   nextUp
 }) => {
   const [totalSeconds, setTotalSeconds] = useState(initialSeconds);
   const [timeLeft, setTimeLeft] = useState(initialSeconds);
   const [isRunning, setIsRunning] = useState(true);
   const [done, setDone] = useState(false);
+  const [compact, setCompact] = useState(false);
 
   const targetEndTimeRef = useRef<number>(Date.now() + initialSeconds * 1000);
   const lastBeepSecondsRef = useRef<number>(-1);
@@ -91,17 +95,20 @@ export const RestTimer: React.FC<RestTimerProps> = ({
 
   // Start / restart when opened
   useEffect(() => {
-    if (!isOpen) return;
-    const endsAt = Date.now() + initialSeconds * 1000;
+    if (!isOpen) {
+      setCompact(false);
+      return;
+    }
+    const endsAt = deadline ?? Date.now() + initialSeconds * 1000;
     targetEndTimeRef.current = endsAt;
     restTimerStorage.setEndsAt(endsAt);
     setTotalSeconds(initialSeconds);
-    setTimeLeft(initialSeconds);
+    setTimeLeft(remainingRestSeconds(endsAt, Date.now()));
     setIsRunning(true);
     setDone(false);
     lastBeepSecondsRef.current = -1;
     finishedFiredRef.current = false;
-  }, [initialSeconds, isOpen]);
+  }, [initialSeconds, isOpen, deadline]);
 
   // Absolute-time ticker — works after unlock because deadline is wall-clock
   useEffect(() => {
@@ -162,7 +169,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   };
 
   const { containerRef, dialogProps } = useDialogA11y({
-    isOpen,
+    isOpen: isOpen && !compact && !forceCompact,
     onClose: goToSet,
     titleId: 'rest-timer-title'
   });
@@ -201,6 +208,22 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     }
   };
 
+  if (compact || forceCompact) {
+    return (
+      <aside aria-label="Свёрнутый таймер отдыха"
+        className="fixed bottom-[max(calc(6rem+env(safe-area-inset-bottom)),calc(var(--bottom-nav-height,0px)+0.75rem))] right-3 z-[60] flex items-center gap-1 surface-panel p-1.5 border-2 border-[var(--border-strong)]">
+        <button type="button" aria-label="Развернуть таймер отдыха" onClick={() => setCompact(false)} disabled={forceCompact}
+          className="btn-secondary min-w-[44px] min-h-[44px] px-2 flex items-center gap-1.5 font-mono tabular-nums">
+          <Maximize2 className="w-4 h-4" aria-hidden="true" /> {formattedTime}
+        </button>
+        <button type="button" aria-label="Пропустить отдых" onClick={goToSet}
+          className="btn-secondary min-w-[44px] min-h-[44px] flex items-center justify-center">
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -209,9 +232,15 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     >
       <div className="w-full max-w-sm mx-auto flex-1 flex flex-col justify-between py-4 text-center">
         <div className="space-y-4">
-          <p id="rest-timer-title" role="status" aria-live="polite" className="forge-eyebrow justify-center">
-            {isDone ? 'Таймер · готово' : 'Таймер отдыха'}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p id="rest-timer-title" role="status" aria-live="polite" className="forge-eyebrow">
+              {isDone ? 'Таймер · готово' : 'Таймер отдыха'}
+            </p>
+            <button type="button" aria-label="Свернуть таймер отдыха" onClick={() => setCompact(true)}
+              className="btn-secondary min-w-[44px] min-h-[44px] flex items-center justify-center">
+              <Minimize2 className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
 
           <div className="surface-card border-2 border-[var(--border-strong)] p-4 shadow-[var(--shadow-hard-md)] space-y-4">
             <div className="surface-inset py-5 px-3">

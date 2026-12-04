@@ -129,12 +129,12 @@ function seedStageOne() {
   const program = { title: 'Проверка цикла', goal: 'strength', daysPerWeek: 5, gymProfile: 'full',
     startedAt: new Date(now - 60 * day).toISOString(), templateIds: ['a', 'b'] };
   const completed = Array.from({ length: 5 }, (_, i) => ({
-    id: 'audit-' + i, templateId: 'b', templateName: 'День B',
+    id: 'audit-' + i, templateId: i === 4 ? 'a' : 'b', templateName: i === 4 ? 'День A' : 'День B',
     startTime: now - (i + 1) * day - 120000, endTime: now - (i + 1) * day, durationMinutes: 2, totalVolumeKg: 320, totalSets: 4,
     exercises: [
-      { exerciseId: bench.id, name: bench.name, category: 'Chest', targetSets: 3, minReps: 4, maxReps: 6, workingWeight: 80,
+      { exerciseId: bench.id, name: bench.name, category: 'Chest', targetSets: 3, minReps: 4, maxReps: 6, workingWeight: i === 4 ? 60 : 80,
         discomfort: i < 3, discomfortNote: 'Плечо',
-        sets: [{ setNumber: 1, weight: 80, reps: 4 }] },
+        sets: [{ setNumber: 1, weight: i === 4 ? 60 : 80, reps: 4 }] },
       { exerciseId: plank.id, name: plank.name, category: 'Core', targetSets: 3, minReps: 0, maxReps: 0, workingWeight: 0,
         trackingMode: 'duration', sets: [1, 2, 3].map(setNumber => ({ setNumber, weight: 0, reps: 0, rpe: 8, durationSeconds: 45 })) }
     ]
@@ -164,6 +164,17 @@ async function checkStageOne(page, url) {
   });
   assert(dimensions.every(value => value >= 44), String(dimensions));
   await page.click('Закрыть');
+  await page.run(() => {
+    const select = document.querySelector('[aria-label="День программы"]');
+    select.value = 'b';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitFor(() => [...document.querySelectorAll('h2')].some(node => node.textContent === 'День B'));
+  await page.run(() => {
+    const select = document.querySelector('[aria-label="День программы"]');
+    select.value = 'a';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   await page.click('Начать тренировку');
   await page.waitFor(() => Boolean(document.getElementById('readiness-title')));
   const choice = await page.run(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе')).textContent.trim());
@@ -238,11 +249,66 @@ async function checkStageThree(page) {
   await page.click('Настройки тяжёлых и лёгких дней');
   await page.waitFor(() => Boolean(document.getElementById('settings-dialog-title')));
   await page.click('Закрыть');
+  await page.waitFor(() => !document.getElementById('settings-dialog-title'));
   await page.click('Закрыть');
+  await page.waitFor(() => !document.getElementById('program-editor-title'));
   await page.click('Начать тренировку');
   const choice = await page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
   await page.click(choice);
   await page.waitFor(() => document.body.textContent.includes('Цель RPE 8 · RIR 2'));
+  assert.deepEqual(page.errors, []);
+}
+
+async function checkStageFour(page) {
+  const active = () => page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
+  const initial = await active();
+  await page.click('Включить фокус-режим');
+  await page.click('Пробный подход выполнен');
+  await page.click('Свернуть таймер отдыха');
+  await page.waitFor(() => Boolean(document.querySelector('[aria-label="Свёрнутый таймер отдыха"]')));
+  const deadline = await page.run(() => Number(sessionStorage.getItem('ironforge_rest_ends_at')));
+  assert(deadline > Date.now());
+  await page.click('Изменить вес и повторения');
+  await page.click('Развернуть таймер отдыха');
+  assert.equal(await page.run(() => Number(sessionStorage.getItem('ironforge_rest_ends_at'))), deadline);
+  await page.click('Пропустить отдых');
+  await page.click('Как прошлый подход');
+  await page.click('RPE 7');
+  await page.click('Ввести Вес · кг вручную');
+  await page.run(() => {
+    const input = document.querySelector('input[aria-label="Точное значение: Вес · кг"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '62,5');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    if (document.activeElement !== input) throw new Error('Focus input was unexpectedly blurred');
+    [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Подход выполнен').click();
+  });
+  await page.waitFor(() => {
+    const state = JSON.parse(localStorage.getItem('ironforge_active_session_v1'));
+    return state.exercises[0].sets.some(set => set.type === 'working' && set.completed && set.weight === 62.5 && set.rpe === 7);
+  });
+  await page.click('Свернуть таймер отдыха');
+  await page.click('Свернуть тренировку');
+  await page.click('Аналитика');
+  await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
+  await page.click('Ещё');
+  await page.click('Вступление в фокус-режиме');
+  await page.click('Не спрашивать RPE');
+  await page.click('Закрыть');
+  await page.click('Активная тренировка · Вернуться');
+  await page.click('Пропустить отдых');
+  await page.click('Подход выполнен');
+  await page.waitFor(() => {
+    const state = JSON.parse(localStorage.getItem('ironforge_active_session_v1'));
+    return state.exercises[0].sets.filter(set => set.type === 'working' && set.completed).length === 2;
+  });
+  const resumed = await active();
+  assert.equal(resumed.startTime, initial.startTime);
+  assert.equal(resumed.exercises[0].sets.filter(set => set.type === 'working' && set.completed)[1].rpe, undefined);
+  await page.click('Пропустить отдых');
+  await page.click('Закрыть');
+  await page.click('Отменить тренировку');
+  await page.click('Продолжить');
+  assert.equal((await active()).startTime, initial.startTime);
   assert.deepEqual(page.errors, []);
 }
 
@@ -258,6 +324,8 @@ try {
       console.log('Chrome 390×844: AI preview, add/remove, mode load, note and undo passed.');
       await checkStageThree(page);
       console.log('Chrome 390×844: weight entry, graph and removal, effort labels, discomfort journal and settings link passed.');
+      await checkStageFour(page);
+      console.log('Chrome 390×844: selected day, direct focus input, effort choice, compact timer, navigation and cancel confirmation passed.');
     } catch (error) {
       console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
       throw error;

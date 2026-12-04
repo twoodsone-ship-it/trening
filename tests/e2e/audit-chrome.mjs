@@ -133,6 +133,7 @@ function seedStageOne() {
     startTime: now - (i + 1) * day - 120000, endTime: now - (i + 1) * day, durationMinutes: 2, totalVolumeKg: 320, totalSets: 4,
     exercises: [
       { exerciseId: bench.id, name: bench.name, category: 'Chest', targetSets: 3, minReps: 4, maxReps: 6, workingWeight: 80,
+        discomfort: i < 3, discomfortNote: 'Плечо',
         sets: [{ setNumber: 1, weight: 80, reps: 4 }] },
       { exerciseId: plank.id, name: plank.name, category: 'Core', targetSets: 3, minReps: 0, maxReps: 0, workingWeight: 0,
         trackingMode: 'duration', sets: [1, 2, 3].map(setNumber => ({ setNumber, weight: 0, reps: 0, rpe: 8, durationSeconds: 45 })) }
@@ -213,6 +214,38 @@ async function checkStageTwo(page, url) {
   assert.deepEqual(page.errors, []);
 }
 
+async function checkStageThree(page) {
+  await page.click('Закрыть');
+  await page.click('Аналитика');
+  await page.waitFor(() => document.getElementById('body-weight-title')?.textContent === 'Вес тела');
+  await page.run(() => {
+    const input = document.querySelector('input[aria-label="Вес тела, кг"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '72,5');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('Записать вес');
+  await page.waitFor(() => Boolean(document.querySelector('[aria-label="График веса тела и среднего за 7 дней"]')));
+  const record = await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries[0]);
+  assert.equal(record.kg, 72.5);
+  assert.equal(await page.run(() => document.getElementById('discomfort-journal-title').parentElement.textContent.includes('Вариант замены')), true);
+  await page.click('Удалить вес за ' + record.date);
+  await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries.length === 0);
+  await page.click('Главная');
+  const summary = await page.waitFor(() => [...document.querySelectorAll('summary')]
+    .find(node => node.textContent.includes('План, инструменты и журнал'))?.textContent.trim());
+  await page.click(summary, 'summary');
+  await page.click('Изменить');
+  await page.click('Настройки тяжёлых и лёгких дней');
+  await page.waitFor(() => Boolean(document.getElementById('settings-dialog-title')));
+  await page.click('Закрыть');
+  await page.click('Закрыть');
+  await page.click('Начать тренировку');
+  const choice = await page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
+  await page.click(choice);
+  await page.waitFor(() => document.body.textContent.includes('Цель RPE 8 · RIR 2'));
+  assert.deepEqual(page.errors, []);
+}
+
 const server = await preview({ preview: { host: '127.0.0.1', port: 47133, strictPort: true } });
 try {
   const browser = await startBrowser();
@@ -223,6 +256,8 @@ try {
       console.log('Chrome 390×844: program cycle, separate loads and timed progression passed.');
       await checkStageTwo(page, 'http://127.0.0.1:47133/');
       console.log('Chrome 390×844: AI preview, add/remove, mode load, note and undo passed.');
+      await checkStageThree(page);
+      console.log('Chrome 390×844: weight entry, graph and removal, effort labels, discomfort journal and settings link passed.');
     } catch (error) {
       console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
       throw error;

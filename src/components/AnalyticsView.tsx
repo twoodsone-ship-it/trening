@@ -8,13 +8,14 @@ import {
   Sparkles,
   BarChart3
 } from 'lucide-react';
-import { CompletedWorkout, WorkoutTemplate } from '../types';
-import { estimate1RM } from '../utils/estimate1RM';
+import type { AppSettings, CompletedWorkout, WorkoutTemplate } from '../types';
+import { collectPersonalRecords, summarizeDiscomfort } from '../utils/workoutAnalytics';
 import { calculateStreak, workoutsThisWeek } from '../utils/streak';
 import { computeWeeklyMuscleVolume } from '../utils/muscleBalance';
 import { storageService } from '../services/storageService';
 import { pluralize } from '../utils/pluralize';
 import { WorkoutTrendChart } from './WorkoutTrendChart';
+import { BodyWeightPanel } from './BodyWeightPanel';
 import { WorkoutEditModal } from './WorkoutEditModal';
 import { AiReviewModal } from './AiReviewModal';
 import type { AiCoachApplyResult, AiCoachPreviewResult } from '../utils/aiCoachSync';
@@ -25,6 +26,8 @@ import { cn } from '../utils/cn';
 interface AnalyticsViewProps {
   history: CompletedWorkout[];
   templates: WorkoutTemplate[];
+  settings?: AppSettings;
+  onUpdateSettings?: (settings: AppSettings) => boolean;
   onDataReload?: () => void;
   onPreviewAiCoach?: (rawReplyText: string) => { preview: AiCoachPreviewResult | null; error: string | null };
   onApplyAiCoach?: (rawReplyText: string, selectedIds?: Set<string>) => AiCoachApplyResult | null;
@@ -45,6 +48,8 @@ interface DeleteUndoState {
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   history,
   templates,
+  settings = storageService.getSettings(),
+  onUpdateSettings,
   onDataReload,
   onPreviewAiCoach,
   onApplyAiCoach,
@@ -171,32 +176,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
   };
 
-  // Find Personal Records (Max 1RM per exercise across history)
-  const prList = useMemo(() => {
-    const prMap = new Map<string, { exerciseName: string; category: string; maxWeight: number; max1RM: number; date: string }>();
-
-    periodHistory.forEach(workout => {
-      workout.exercises.forEach(ex => {
-        ex.sets.forEach(set => {
-          if (set.reps <= 0 || set.weight <= 0 || set.isWarmup || set.type === 'warmup' || ex.category === 'Cardio') return;
-          const est1RM = estimate1RM(set.weight, set.reps);
-          const existing = prMap.get(ex.name);
-
-          if (!existing || est1RM > existing.max1RM) {
-            prMap.set(ex.name, {
-              exerciseName: ex.name,
-              category: ex.category,
-              maxWeight: set.weight,
-              max1RM: est1RM,
-              date: new Date(workout.endTime).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
-            });
-          }
-        });
-      });
-    });
-
-    return Array.from(prMap.values()).sort((a, b) => b.max1RM - a.max1RM);
-  }, [periodHistory]);
+  const prList = useMemo(() => collectPersonalRecords(periodHistory), [periodHistory]);
+  const discomfortLog = useMemo(
+    () => summarizeDiscomfort(history, settings.activeProgram?.gymProfile ?? settings.gymProfile ?? 'full'),
+    [history, settings.activeProgram?.gymProfile, settings.gymProfile]
+  );
 
   return (
     <div
@@ -304,6 +288,25 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <WorkoutTrendChart history={history} weeks={periodWeeks} />
       </section>
 
+      {onUpdateSettings && (
+        <BodyWeightPanel entries={settings.bodyWeightEntries ?? []} goal={settings.bodyWeightGoal}
+          onChange={(bodyWeightEntries, bodyWeightGoal) => onUpdateSettings({ ...settings, bodyWeightEntries, bodyWeightGoal })} />
+      )}
+      <section className="surface-panel p-4 space-y-3" aria-labelledby="discomfort-journal-title">
+        <h2 id="discomfort-journal-title" className="font-bold text-base text-forge-text">Дискомфорт за 30 дней</h2>
+        {discomfortLog.length === 0 ? <p className="text-sm text-muted">Отметок за этот период нет.</p> : (
+          <ul className="divide-y divide-[var(--border-subtle)]">
+            {discomfortLog.map(row => (
+              <li key={row.exerciseId} className="py-2 space-y-1">
+                <p className="font-semibold text-sm">{row.name} · {row.count}</p>
+                <p className="text-xs text-forge-secondary">{Object.entries(row.areas).map(([zone, count]) => `${zone} · ${count}`).join(', ')}</p>
+                {row.replacement && <p className="text-xs text-accent">Вариант замены — {row.replacement}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className="surface-card rail-accent p-3 sm:p-4 flex flex-col justify-between min-w-0">
@@ -345,7 +348,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <BarChart3 className="w-5 h-5 text-accent" strokeWidth={1.75} aria-hidden="true" />
               <h2 className="font-bold text-base text-forge-text">Объём по мышцам за неделю</h2>
             </div>
-            <span className="text-xs font-mono text-muted">текущие 7 дн. · отметка мин.</span>
+            <span className="text-xs font-mono text-muted">вторичные мышцы · 0,5 подхода</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
             {weeklyMuscleVolume.map(item => {
@@ -396,7 +399,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {prList.slice(0, 6).map(pr => (
               <div
-                key={pr.exerciseName}
+                key={pr.exerciseId}
                 className="surface-card rail-accent p-3.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 flex-1">
@@ -433,7 +436,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
         {periodHistory.length === 0 ? (
           <div className="surface-panel p-8 text-center text-muted text-sm">
-            Журнал пуст. Завершите тренировку во вкладке «Программы», чтобы сохранить историю.
+            Журнал пуст. Начните тренировку на вкладке «Главная» и завершите её, чтобы сохранить историю.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -596,7 +599,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           isOpen={isAiReviewOpen}
           history={history}
           templates={templates}
-          settings={storageService.getSettings()}
+          settings={settings}
           onPreviewAiCoach={onPreviewAiCoach}
           onApplyAiCoach={onApplyAiCoach}
           onUndoAiCoach={onUndoAiCoach}

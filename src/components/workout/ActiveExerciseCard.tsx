@@ -6,10 +6,13 @@ import { WorkoutSetRow } from './WorkoutSetRow';
 import { ExerciseHistoryChart } from '../ExerciseHistoryChart';
 import { cleanBadgeText, muscleCategoryLabel, pluralize } from '../../utils/uiLabels';
 import { previousSetFor } from '../../utils/workoutHelpers';
+import { DISCOMFORT_AREAS, getTargetEffort } from '../../utils/workoutAnalytics';
 
 interface ActiveExerciseCardProps {
   exercise: ActiveExerciseSession;
   expanded: boolean;
+  dayType?: DayType;
+  deload?: boolean;
   onToggleExpand: () => void;
   onOpenTechnique: () => void;
   onOpenSwap: () => void;
@@ -47,6 +50,8 @@ const badgeStyles: Record<string, string> = {
 export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(({
   exercise: ex,
   expanded,
+  dayType,
+  deload,
   onToggleExpand,
   onOpenTechnique,
   onOpenSwap,
@@ -217,7 +222,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
             <div className="p-3 rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] space-y-2">
               <p className="text-xs font-bold text-[var(--warning-text)]">Где дискомфорт? Подберём безопасную замену и запишем в отчёт:</p>
               <div className="flex flex-wrap gap-1.5">
-                {['Плечо', 'Поясница', 'Колено', 'Локоть', 'Кисть'].map(area => (
+                {DISCOMFORT_AREAS.map(area => (
                   <button
                     key={area}
                     type="button"
@@ -298,6 +303,7 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
                 const warmupIdx = warmupSets.indexOf(set);
                 return (
                   <WorkoutSetRow
+                    targetEffort={getTargetEffort(dayType, deload)}
                     key={set.id}
                     set={set}
                     previousSet={prevSet}

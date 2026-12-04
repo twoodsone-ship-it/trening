@@ -449,7 +449,7 @@ describe('QA regression & edge-case suite', () => {
     expect(isCompoundExercise(EXERCISE_CATALOG['cable-upright-row'])).toBe(false);
   });
 
-  it('tracks heavyCompoundOnly toggle changes in ProgramEditorModal dirty state', () => {
+  it('tracks draft changes and leaves globally edited modes out of ProgramEditorModal dirty state', () => {
     const tpl: WorkoutTemplate = { id: 't1', name: 'День А', description: '', exercises: [makeExercise('bench-press')] };
     const prog: ActiveProgram = {
       goal: 'strength',
@@ -461,13 +461,13 @@ describe('QA regression & edge-case suite', () => {
       alternateHeavyLight: true
     };
     expect(
-      hasProgramEditorUnsavedChanges([tpl], [tpl], prog, prog, DEFAULT_HEAVY_LIGHT_CONFIG, DEFAULT_HEAVY_LIGHT_CONFIG, true, true)
+      hasProgramEditorUnsavedChanges([tpl], [tpl], prog, prog)
     ).toBe(false);
     expect(
-      hasProgramEditorUnsavedChanges([tpl], [tpl], prog, prog, DEFAULT_HEAVY_LIGHT_CONFIG, DEFAULT_HEAVY_LIGHT_CONFIG, false, true)
+      hasProgramEditorUnsavedChanges([tpl], [tpl], { ...prog, coreSessionsPerWeek: 3 }, prog)
     ).toBe(true);
     expect(
-      hasProgramEditorUnsavedChanges([tpl], [tpl], prog, prog, DEFAULT_HEAVY_LIGHT_CONFIG, DEFAULT_HEAVY_LIGHT_CONFIG, true, undefined)
+      hasProgramEditorUnsavedChanges([tpl], [tpl], prog, { ...prog, alternateHeavyLight: false })
     ).toBe(false);
   });
 

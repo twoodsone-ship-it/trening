@@ -10,6 +10,8 @@ export type SetupCalibrationChoice = 'none' | 'quick' | 'gym';
 
 interface ProgramSetupFlowProps {
   existingTemplates: WorkoutTemplate[];
+  alternateHeavyLight?: boolean;
+  onOpenHeavyLightSettings?: () => void;
   onCancel?: () => void;
   onConfirm: (
     goal: ProgramGoal,
@@ -24,13 +26,14 @@ interface ProgramSetupFlowProps {
 
 const DAYS: DaysPerWeek[] = [2, 3, 4, 5, 6];
 
-export const ProgramSetupFlow: React.FC<ProgramSetupFlowProps> = ({ existingTemplates, onCancel, onConfirm }) => {
+export const ProgramSetupFlow: React.FC<ProgramSetupFlowProps> = ({
+  existingTemplates, alternateHeavyLight = false, onOpenHeavyLightSettings, onCancel, onConfirm
+}) => {
   const [goal, setGoal] = useState<ProgramGoal | null>(null);
   const [days, setDays] = useState<DaysPerWeek>(3);
   const [gym, setGym] = useState<GymProfile>('full');
   const [coreSessions, setCoreSessions] = useState<0 | 1 | 2 | 3 | 4>(2);
   const [cardioSessions, setCardioSessions] = useState(2);
-  const [alternateHeavyLight, setAlternateHeavyLight] = useState(false);
   const [calibrationChoice, setCalibrationChoice] = useState<SetupCalibrationChoice>('none');
 
   const { containerRef, dialogProps } = useDialogA11y({
@@ -219,24 +222,11 @@ export const ProgramSetupFlow: React.FC<ProgramSetupFlowProps> = ({ existingTemp
                   ))}
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-forge-text">Чередовать тяжёлые/лёгкие дни</p>
-                  <p className="text-xs text-muted">Тяжёлая (3–6 повт.) и лёгкая (10–15 повт.) по очереди</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={alternateHeavyLight}
-                  aria-label="Чередовать тяжёлые/лёгкие дни"
-                  onClick={() => setAlternateHeavyLight(v => !v)}
-                  className="min-h-[44px] min-w-[48px] inline-flex items-center justify-center p-0 bg-transparent border-0 shrink-0 cursor-pointer"
-                >
-                  <span className="forge-switch-track" data-checked={alternateHeavyLight}>
-                    <span className="forge-switch-thumb" />
-                  </span>
+              {onOpenHeavyLightSettings && (
+                <button type="button" className="btn-secondary min-h-[44px] px-3 text-xs" onClick={onOpenHeavyLightSettings}>
+                  Настройки тяжёлых и лёгких дней
                 </button>
-              </div>
+              )}
             </div>
           </details>
 

@@ -31,6 +31,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   settings: AppSettings;
+  showHeavyLight?: boolean;
   history?: CompletedWorkout[];
   onUpdateSettings: (newSettings: AppSettings) => void;
   onDataReload: () => void;
@@ -41,6 +42,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   settings,
+  showHeavyLight = false,
   history = [],
   onUpdateSettings,
   onDataReload,
@@ -51,6 +53,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const statusTimerRef = useRef<number | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const heavyLightRef = useRef<HTMLDivElement>(null);
+  const alternate = settings.activeProgram?.alternateHeavyLight ?? settings.alternateHeavyLightDefault ?? false;
+
+  useEffect(() => {
+    if (!isOpen || !showHeavyLight) return;
+    const frame = requestAnimationFrame(() => heavyLightRef.current?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, showHeavyLight]);
 
   const scheduleClearStatus = (delayMs = 3500) => {
     if (statusTimerRef.current !== null) {
@@ -214,7 +224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-forge-base/90 animate-fade-in text-forge-text">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-forge-base/90 animate-fade-in text-forge-text">
       <div ref={containerRef} {...dialogProps} className="w-full max-w-md surface-panel p-4 sm:p-6 border-2 border-[var(--border-strong)] shadow-[var(--shadow-hard-md)] max-h-[min(92dvh,calc(100dvh-1.5rem))] overflow-y-auto">
 
         {/* Header */}
@@ -349,8 +359,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
-              <div className="p-3.5 space-y-2.5">
-                {settings.activeProgram && (
+              <div ref={heavyLightRef} className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
                       <SlidersHorizontal className="w-5 h-5 text-accent shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -360,19 +369,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
                     {renderToggle(
-                      Boolean(settings.activeProgram.alternateHeavyLight),
+                      alternate,
                       () =>
                         onUpdateSettings({
                           ...settings,
-                          activeProgram: {
-                            ...settings.activeProgram!,
-                            alternateHeavyLight: !settings.activeProgram!.alternateHeavyLight
-                          }
+                          alternateHeavyLightDefault: !alternate,
+                          activeProgram: settings.activeProgram ? { ...settings.activeProgram, alternateHeavyLight: !alternate } : settings.activeProgram
                         }),
                       'Чередовать тяжёлые/лёгкие дни'
                     )}
                   </div>
-                )}
                 <div className={cn('flex items-center justify-between gap-2', settings.activeProgram && 'border-t border-[var(--border-subtle)] pt-2.5')}>
                   <div className="min-w-0">
                     <span className="font-semibold text-sm text-forge-text block">Тяжёлая только для базы</span>
@@ -388,7 +394,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     'Тяжёлая только для базы'
                   )}
                 </div>
-                <details className="border-t border-[var(--border-subtle)] pt-2 group">
+                <details className="border-t border-[var(--border-subtle)] pt-2 group" open={showHeavyLight || undefined}>
                   <summary className="min-h-[44px] flex items-center justify-between cursor-pointer list-none text-xs font-bold text-accent">
                     <span>Параметры тяжёлых и лёгких дней</span>
                     <span className="text-muted group-open:hidden">Настроить</span>

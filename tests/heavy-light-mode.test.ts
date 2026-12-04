@@ -674,7 +674,7 @@ describe('UI rendering for Heavy/Light mode', () => {
     heavyLightConfig: DEFAULT_HEAVY_LIGHT_CONFIG
   };
 
-  it('renders switch in ProgramSetupFlow, ProgramEditorModal, and SettingsModal', () => {
+  it('renders links in setup and editor and the cycle controls only in settings', () => {
     const tpl: WorkoutTemplate = {
       id: 't-push',
       name: 'Жим',
@@ -686,23 +686,25 @@ describe('UI rendering for Heavy/Light mode', () => {
     const setupHtml = renderToString(
       React.createElement(ProgramSetupFlow, {
         existingTemplates: [tpl],
+        onOpenHeavyLightSettings: () => {},
         onConfirm: () => {}
       })
     );
-    expect(setupHtml).toContain('Чередовать тяжёлые/лёгкие дни');
+    expect(setupHtml).toContain('Настройки тяжёлых и лёгких дней');
+    expect(setupHtml).not.toContain('Чередовать тяжёлые/лёгкие дни');
 
     const editorHtml = renderToString(
       React.createElement(ProgramEditorModal, {
         isOpen: true,
         templates: [tpl],
         program,
-        heavyLightConfig: DEFAULT_HEAVY_LIGHT_CONFIG,
+        onOpenHeavyLightSettings: () => {},
         onClose: () => {},
         onSave: () => {}
       })
     );
-    expect(editorHtml).toContain('Чередовать тяжёлые/лёгкие дни');
-    expect(editorHtml).toContain('Параметры тяжёлых и лёгких дней');
+    expect(editorHtml).not.toContain('Чередовать тяжёлые/лёгкие дни');
+    expect(editorHtml).toContain('Настройки тяжёлых и лёгких дней');
 
     const settingsHtml = renderToString(
       React.createElement(SettingsModal, {

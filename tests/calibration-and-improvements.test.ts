@@ -452,12 +452,12 @@ describe('Calibration & Trainer Improvements', () => {
           isOpen: true,
           templates: built.templates,
           program: built.program,
-          heavyCompoundOnly: true,
+          onOpenHeavyLightSettings: () => {},
           onClose: () => {},
           onSave: () => {}
         })
       );
-      expect(editorHtml).toContain('Тяжёлая только для базы');
+      expect(editorHtml).toContain('Настройки тяжёлых и лёгких дней');
 
       const settingsHtml = renderToString(
         React.createElement(SettingsModal, {

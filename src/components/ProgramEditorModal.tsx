@@ -1,29 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Plus, Search, Trash2, X } from 'lucide-react';
-import type { ActiveProgram, Exercise, GymProfile, HeavyLightConfig, ProgramGoal, WorkoutTemplate } from '../types';
+import type { ActiveProgram, Exercise, GymProfile, ProgramGoal, WorkoutTemplate } from '../types';
 import { EXERCISE_CATALOG, type CatalogExerciseItem } from '../data/exerciseCatalog';
 import { applyAccessorySchedule } from '../data/programBuilder';
 import { isEquipmentAllowed } from '../utils/equipmentMap';
 import { checkMuscleBalance } from '../utils/muscleBalance';
 import { cn } from '../utils/cn';
 import { useDialogA11y } from '../hooks/useDialogA11y';
-import { normalizeHeavyLightConfig } from '../utils/heavyLight';
 import { muscleCategoryLabel } from '../utils/uiLabels';
-import { HeavyLightConfigEditor } from './DayTypeBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface ProgramEditorModalProps {
   isOpen: boolean;
   templates: WorkoutTemplate[];
   program: ActiveProgram;
-  heavyLightConfig?: HeavyLightConfig;
-  heavyCompoundOnly?: boolean;
+  onOpenHeavyLightSettings?: () => void;
   onClose: () => void;
   onSave: (
     templates: WorkoutTemplate[],
-    program: ActiveProgram,
-    heavyLightConfig?: HeavyLightConfig,
-    heavyCompoundOnly?: boolean
+    program: ActiveProgram
   ) => void;
 }
 
@@ -55,17 +50,12 @@ export function hasProgramEditorUnsavedChanges(
   draft: WorkoutTemplate[],
   templates: WorkoutTemplate[],
   programDraft: ActiveProgram,
-  program: ActiveProgram,
-  configDraft: HeavyLightConfig,
-  heavyLightConfig: HeavyLightConfig | undefined,
-  heavyCompoundOnlyDraft: boolean,
-  heavyCompoundOnly: boolean | undefined
+  program: ActiveProgram
 ): boolean {
   return (
     JSON.stringify(draft) !== JSON.stringify(templates) ||
-    JSON.stringify(programDraft) !== JSON.stringify(program) ||
-    JSON.stringify(configDraft) !== JSON.stringify(normalizeHeavyLightConfig(heavyLightConfig)) ||
-    heavyCompoundOnlyDraft !== (heavyCompoundOnly ?? true)
+    programDraft.coreSessionsPerWeek !== program.coreSessionsPerWeek ||
+    programDraft.cardioSessionsPerWeek !== program.cardioSessionsPerWeek
   );
 }
 
@@ -73,15 +63,12 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
   isOpen,
   templates,
   program,
-  heavyLightConfig,
-  heavyCompoundOnly = true,
+  onOpenHeavyLightSettings,
   onClose,
   onSave
 }) => {
   const [draft, setDraft] = useState(templates);
   const [programDraft, setProgramDraft] = useState(program);
-  const [configDraft, setConfigDraft] = useState<HeavyLightConfig>(() => normalizeHeavyLightConfig(heavyLightConfig));
-  const [heavyCompoundOnlyDraft, setHeavyCompoundOnlyDraft] = useState<boolean>(heavyCompoundOnly);
   const [selectedTemplateId, setSelectedTemplateId] = useState(templates[0]?.id || '');
   const [picker, setPicker] = useState<{ kind: 'add' } | { kind: 'replace'; index: number } | null>(null);
   const [search, setSearch] = useState('');
@@ -90,12 +77,10 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
     if (!isOpen) return;
     setDraft(templates.map(t => ({ ...t, exercises: t.exercises.map(ex => ({ ...ex, history: [...ex.history] })) })));
     setProgramDraft({ ...program });
-    setConfigDraft(normalizeHeavyLightConfig(heavyLightConfig));
-    setHeavyCompoundOnlyDraft(heavyCompoundOnly ?? true);
     setSelectedTemplateId(templates[0]?.id || '');
     setPicker(null);
     setSearch('');
-  }, [isOpen, templates, program, heavyLightConfig, heavyCompoundOnly]);
+  }, [isOpen, templates, program.title, program.coreSessionsPerWeek, program.cardioSessionsPerWeek]);
 
   const selected = draft.find(t => t.id === selectedTemplateId) || draft[0];
   const selectedWarnings = useMemo(() => selected ? checkMuscleBalance(selected.exercises) : [], [selected]);
@@ -104,20 +89,7 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
     .filter(item => item.name.toLowerCase().includes(search.toLowerCase()))
     .slice(0, 45), [programDraft.gymProfile, search]);
 
-  const isDirty = useMemo(
-    () =>
-      hasProgramEditorUnsavedChanges(
-        draft,
-        templates,
-        programDraft,
-        program,
-        configDraft,
-        heavyLightConfig,
-        heavyCompoundOnlyDraft,
-        heavyCompoundOnly
-      ),
-    [draft, programDraft, configDraft, heavyCompoundOnlyDraft, templates, program, heavyLightConfig, heavyCompoundOnly]
-  );
+  const isDirty = hasProgramEditorUnsavedChanges(draft, templates, programDraft, program);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
@@ -172,7 +144,12 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
           programDraft.cardioSessionsPerWeek ?? 0
         )
       : draft;
-    onSave(finalTemplates, { ...programDraft, templateIds: finalTemplates.map(t => t.id) }, configDraft, heavyCompoundOnlyDraft);
+    onSave(finalTemplates, {
+      ...program,
+      coreSessionsPerWeek: programDraft.coreSessionsPerWeek,
+      cardioSessionsPerWeek: programDraft.cardioSessionsPerWeek,
+      templateIds: finalTemplates.map(t => t.id)
+    });
   };
 
   return (
@@ -251,57 +228,10 @@ export const ProgramEditorModal: React.FC<ProgramEditorModalProps> = ({
                 ))}
               </div>
             </div>
-            <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-              <div className="min-w-0">
-                <p className="font-bold text-sm">Чередовать тяжёлые/лёгкие дни</p>
-                <p className="text-xs text-muted tabular-nums">
-                  Тяжёлая ({configDraft.heavy.minReps}–{configDraft.heavy.maxReps} повт., {configDraft.heavy.percent1RM}%) и лёгкая ({configDraft.light.minReps}–{configDraft.light.maxReps} повт., {configDraft.light.percent1RM}%)
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(programDraft.alternateHeavyLight)}
-                aria-label="Чередовать тяжёлые/лёгкие дни"
-                onClick={() => setProgramDraft(p => ({ ...p, alternateHeavyLight: !p.alternateHeavyLight }))}
-                className="min-h-[44px] min-w-[48px] inline-flex items-center justify-center p-0 bg-transparent border-0 shrink-0 cursor-pointer"
-              >
-                <span className="forge-switch-track" data-checked={Boolean(programDraft.alternateHeavyLight)}>
-                  <span className="forge-switch-thumb" />
-                </span>
+            {onOpenHeavyLightSettings && (
+              <button type="button" className="btn-secondary min-h-[44px] px-3 text-xs" onClick={onOpenHeavyLightSettings}>
+                Настройки тяжёлых и лёгких дней
               </button>
-            </div>
-            {programDraft.alternateHeavyLight && (
-              <>
-                <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm">Тяжёлая только для базы</p>
-                    <p className="text-xs text-muted">Изоляция остаётся 8–12 повт. (~72% e1RM)</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={heavyCompoundOnlyDraft}
-                    aria-label="Тяжёлая только для базы"
-                    onClick={() => setHeavyCompoundOnlyDraft(v => !v)}
-                    className="min-h-[44px] min-w-[48px] inline-flex items-center justify-center p-0 bg-transparent border-0 shrink-0 cursor-pointer"
-                  >
-                    <span className="forge-switch-track" data-checked={heavyCompoundOnlyDraft}>
-                      <span className="forge-switch-thumb" />
-                    </span>
-                  </button>
-                </div>
-                <details className="border-t border-[var(--border-subtle)] pt-2 group">
-                  <summary className="min-h-[44px] flex items-center justify-between cursor-pointer list-none text-xs font-bold text-accent">
-                    <span>Параметры тяжёлых и лёгких дней</span>
-                    <span className="text-muted group-open:hidden">Настроить</span>
-                    <span className="text-muted hidden group-open:inline">Скрыть</span>
-                  </summary>
-                  <div className="pt-2">
-                    <HeavyLightConfigEditor config={configDraft} onChange={setConfigDraft} />
-                  </div>
-                </details>
-              </>
             )}
             <p className="text-xs text-muted">Если изменить частоту, выбранные аксессуары будут равномерно переставлены по неделе.</p>
           </section>

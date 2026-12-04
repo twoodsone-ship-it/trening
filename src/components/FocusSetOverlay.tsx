@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getFocusIntervalProgress, startFocusInterval, toggleFocusIntervalPause, type FocusInterval } from '../utils/focusInterval';
+import { DISCOMFORT_AREAS } from '../utils/workoutAnalytics';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, Clock, Minus, Pause, Plus, Play, RotateCcw, X } from 'lucide-react';
 import { EXERCISE_GIF_MAP } from '../data/exerciseCatalog';
@@ -275,7 +276,7 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
               <div className="p-3 rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] space-y-2">
                 <p className="text-xs font-bold text-[var(--warning-text)]">Выберите зону — подберём безопасную замену и запишем в отчёт:</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {['Плечо', 'Поясница', 'Колено', 'Локоть', 'Кисть'].map(area => (
+                  {DISCOMFORT_AREAS.map(area => (
                     <button
                       key={area}
                       type="button"

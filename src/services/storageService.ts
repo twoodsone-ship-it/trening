@@ -19,6 +19,7 @@ import { hasNewerManualWeight } from './progressionEngine';
 import { getDefaultWeightStep } from '../utils/equipmentMap';
 import { usesSeparateTemplateWeight } from '../utils/templateWeights';
 import { normalizeCoachAdvice } from '../utils/aiCoachAdvice';
+import { normalizeBodyWeightGoal, normalizeBodyWeights } from '../utils/bodyWeight';
 import {
   calculateSessionEpley1RM,
   isModeWeightExempt,
@@ -109,7 +110,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   heavyLightConfig: normalizeHeavyLightConfig(),
   heavyCompoundOnly: true,
   separateTemplateWeights: false,
-  aiCoachAdvice: []
+  aiCoachAdvice: [],
+  bodyWeightEntries: [],
+  alternateHeavyLightDefault: false
 };
 const corruptKeys = new Set<string>();
 
@@ -162,6 +165,9 @@ const ALLOWED_IMPORT_SETTINGS_KEYS = new Set<keyof AppSettings>([
   'heavyCompoundOnly',
   'separateTemplateWeights',
   'aiCoachAdvice',
+  'bodyWeightEntries',
+  'bodyWeightGoal',
+  'alternateHeavyLightDefault',
   'dumbbellStepKg',
   'lastBackupAt',
   'reminderDismissedAt'
@@ -179,6 +185,9 @@ function sanitizeImportedSettings(raw: Record<string, unknown>): AppSettings {
     ...(cleaned as Partial<AppSettings>),
     separateTemplateWeights: cleaned.separateTemplateWeights === true,
     aiCoachAdvice: normalizeCoachAdvice(cleaned.aiCoachAdvice),
+    bodyWeightEntries: normalizeBodyWeights(cleaned.bodyWeightEntries),
+    bodyWeightGoal: normalizeBodyWeightGoal(cleaned.bodyWeightGoal),
+    alternateHeavyLightDefault: cleaned.alternateHeavyLightDefault === true,
     heavyLightConfig: normalizeHeavyLightConfig((cleaned as Partial<AppSettings>).heavyLightConfig)
   };
 }
@@ -975,6 +984,9 @@ export const storageService = {
           ...parsed,
           separateTemplateWeights: parsed?.separateTemplateWeights === true,
           aiCoachAdvice: normalizeCoachAdvice(parsed?.aiCoachAdvice),
+          bodyWeightEntries: normalizeBodyWeights(parsed?.bodyWeightEntries),
+          bodyWeightGoal: normalizeBodyWeightGoal(parsed?.bodyWeightGoal),
+          alternateHeavyLightDefault: parsed?.alternateHeavyLightDefault === true,
           heavyLightConfig: normalizeHeavyLightConfig(parsed?.heavyLightConfig)
         };
       }

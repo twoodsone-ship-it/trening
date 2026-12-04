@@ -126,6 +126,13 @@ export interface AiCoachAdvice {
   programNote: string;
 }
 
+export interface BodyWeightEntry {
+  date: string;
+  kg: number;
+}
+
+export type BodyWeightGoal = 'gain' | 'cut' | 'maintain';
+
 export type ProgressionDecision =
   | 'INCREASE_WEIGHT'
   | 'CONSOLIDATE_WEIGHT'
@@ -301,6 +308,9 @@ export interface AppSettings {
   heavyCompoundOnly?: boolean;
   separateTemplateWeights?: boolean;
   aiCoachAdvice?: AiCoachAdvice[];
+  bodyWeightEntries?: BodyWeightEntry[];
+  bodyWeightGoal?: BodyWeightGoal;
+  alternateHeavyLightDefault?: boolean;
   /** Preferred gym dumbbell step (1, 2, or 2.5 kg) for calibration */
   dumbbellStepKg?: 1 | 2 | 2.5;
 }

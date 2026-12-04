@@ -851,6 +851,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
 
   const renderCard = (ex: ActiveExerciseSession, exIdx: number) => (
     <ActiveExerciseCard
+      dayType={dayType}
+      deload={cyclePhase === 'deload'}
       exercise={ex}
       expanded={expandedExIdx === exIdx}
       onToggleExpand={() => setExpandedExIdx(prev => (prev === exIdx ? -1 : exIdx))}

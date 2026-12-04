@@ -47,6 +47,7 @@ export const App: React.FC = () => {
     };
   }, []);
   const [programSetupOpen, setProgramSetupOpen] = React.useState(false);
+  const [showHeavyLightSettings, setShowHeavyLightSettings] = React.useState(false);
   const [restResumeNonce, setRestResumeNonce] = React.useState(0);
   const focusResumeRef = useRef<(() => void) | null>(null);
 
@@ -175,6 +176,10 @@ export const App: React.FC = () => {
                 history={history}
                 settings={settings}
                 onUpdateSettings={updateSettings}
+                onOpenHeavyLightSettings={() => {
+                  setShowHeavyLightSettings(true);
+                  setIsSettingsOpen(true);
+                }}
                 activeProgram={activeProgram}
                 onApplyProgram={applyProgram}
                 onSaveProgram={saveProgramEdits}
@@ -198,6 +203,8 @@ export const App: React.FC = () => {
                 <AnalyticsView
                   history={history}
                   templates={templates}
+                  settings={settings}
+                  onUpdateSettings={updateSettings}
                   onDataReload={loadData}
                   onPreviewAiCoach={previewAiCoachText}
                   onApplyAiCoach={applyAiCoachText}
@@ -235,7 +242,11 @@ export const App: React.FC = () => {
 
         <SettingsModal
           isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
+          onClose={() => {
+            setIsSettingsOpen(false);
+            setShowHeavyLightSettings(false);
+          }}
+          showHeavyLight={showHeavyLightSettings}
           settings={settings}
           history={history}
           onUpdateSettings={updateSettings}

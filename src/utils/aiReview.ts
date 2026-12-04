@@ -6,6 +6,7 @@ import { DAY_TYPE_LABELS, isCompoundExercise } from './heavyLight';
 import { isEquipmentAllowed } from './equipmentMap';
 import { isValidCompletedSet } from './sessionValidation';
 import { normalizeCoachAdvice } from './aiCoachAdvice';
+import { BODY_WEIGHT_GOALS, bodyWeightTrend, normalizeBodyWeightGoal } from './bodyWeight';
 
 export interface AiReviewOptions {
   period: '2w' | '4w' | 'last8';
@@ -443,6 +444,8 @@ export function buildAiReviewReport(
     const outcome = after.length ? `тренировок: ${after.length}, общий тоннаж: ${volume} кг` : 'завершённых тренировок пока нет';
     return `- ${formatIsoDate(advice.appliedAt)} — ${advice.programNote}\n  После совета: ${outcome}.`;
   });
+  const weights = bodyWeightTrend(settings.bodyWeightEntries ?? []).slice(-28);
+  const weightGoal = normalizeBodyWeightGoal(settings.bodyWeightGoal);
 
   // Helper to assemble full prompt given workouts text
   const assemble = (workoutsText: string) => {
@@ -460,6 +463,12 @@ export function buildAiReviewReport(
     parts.push('\n');
     if (adviceLines.length) {
       parts.push(`=== ПРОШЛЫЕ СОВЕТЫ И ТРЕНИРОВКИ ПОСЛЕ НИХ ===\n${adviceLines.join('\n')}`);
+      parts.push('\n');
+    }
+    if (weights.length || weightGoal) {
+      parts.push('=== ВЕС ТЕЛА ===');
+      if (weightGoal) parts.push(`Цель: ${BODY_WEIGHT_GOALS[weightGoal]}`);
+      weights.forEach(row => parts.push(`- ${row.date}: ${row.kg} кг (среднее за 7 дней: ${row.averageKg} кг)`));
       parts.push('\n');
     }
     if (templateWeights) {

@@ -1,5 +1,8 @@
 import type { CompletedWorkout, MuscleCategory } from '../types';
 import { muscleCategoryLabel } from './uiLabels';
+import { isCompoundExercise } from './heavyLight';
+import { EXERCISE_CATALOG } from '../data/exerciseCatalog';
+import { isValidCompletedSet } from './sessionValidation';
 
 export interface MuscleBalanceWarning {
   category: MuscleCategory | string;
@@ -101,7 +104,7 @@ const TRACKED_MUSCLES: Exclude<MuscleCategory, 'Cardio'>[] = [
 ];
 
 /**
- * Counts completed working sets per primary muscle category in the current calendar week (Monday..Sunday).
+ * Counts a full working set for the primary group and a half set for its secondary groups.
  */
 export function computeWeeklyMuscleVolume(
   history: CompletedWorkout[],
@@ -117,11 +120,18 @@ export function computeWeeklyMuscleVolume(
     if (workout.endTime < weekStartMs || workout.endTime > nowMs + 86400000) return;
     workout.exercises.forEach(ex => {
       if (ex.category === 'Cardio') return;
-      const workingCount = ex.sets.filter(
-        s => s.completed !== false && !s.isWarmup && s.type !== 'warmup'
-      ).length;
+      const workingCount = ex.sets.filter(s => isValidCompletedSet(s, ex.trackingMode)).length;
       if (workingCount > 0) {
         counts.set(ex.category, (counts.get(ex.category) || 0) + workingCount);
+        const catalog = EXERCISE_CATALOG[ex.exerciseId];
+        if (!catalog || !isCompoundExercise(catalog)) return;
+        const secondary: MuscleCategory[] = catalog.category === 'Chest' ? ['Shoulders', 'Arms']
+          : catalog.category === 'Shoulders' ? ['Arms']
+          : catalog.category === 'Back' && !catalog.id.startsWith('deadlift') ? ['Arms']
+          : catalog.id.includes('deadlift') || catalog.id.includes('rdl') ? ['Back'] : [];
+        for (const group of secondary) {
+          if (group !== ex.category) counts.set(group, (counts.get(group) ?? 0) + workingCount * 0.5);
+        }
       }
     });
   });

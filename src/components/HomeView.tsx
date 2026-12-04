@@ -47,6 +47,7 @@ interface HomeViewProps {
   history: CompletedWorkout[];
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
+  onOpenHeavyLightSettings?: () => void;
   activeProgram: ActiveProgram | null;
   onApplyProgram: (goal: ProgramGoal, days: DaysPerWeek, gym: GymProfile, coreSessions?: 0 | 1 | 2 | 3 | 4, cardioSessions?: number, alternateHeavyLight?: boolean) => void;
   onStartWorkout: (template: WorkoutTemplate, readiness: ReadinessLevel, dayType?: DayType, options?: { applyBreakIntro?: boolean }) => void;
@@ -70,6 +71,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   history,
   settings,
   onUpdateSettings,
+  onOpenHeavyLightSettings,
   activeProgram,
   onApplyProgram,
   onStartWorkout,
@@ -167,6 +169,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return (
       <ProgramSetupFlow
         existingTemplates={templates}
+        alternateHeavyLight={activeProgram?.alternateHeavyLight ?? settings.alternateHeavyLightDefault}
+        onOpenHeavyLightSettings={onOpenHeavyLightSettings}
         onCancel={activeProgram ? () => setForceSetup(false) : undefined}
         onConfirm={(goal, days, gym, coreSessions, cardioSessions, alternateHeavyLight, calibrationChoice) => {
           onApplyProgram(goal, days, gym, coreSessions, cardioSessions, alternateHeavyLight);
@@ -636,11 +640,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             isOpen={true}
             templates={templates}
             program={activeProgram}
-            heavyLightConfig={settings.heavyLightConfig}
-            heavyCompoundOnly={settings.heavyCompoundOnly}
+            onOpenHeavyLightSettings={onOpenHeavyLightSettings}
             onClose={() => setProgramEditorOpen(false)}
-            onSave={(nextTemplates, nextProgram, nextHeavyLightConfig, nextHeavyCompoundOnly) => {
-              onSaveProgram(nextTemplates, nextProgram, nextHeavyLightConfig, nextHeavyCompoundOnly);
+            onSave={(nextTemplates, nextProgram) => {
+              onSaveProgram(nextTemplates, nextProgram);
               setProgramEditorOpen(false);
             }}
           />

@@ -622,15 +622,15 @@ export function useWorkoutSession() {
   }, []);
 
   const updateSettings = useCallback((newSettings: AppSettings) => {
-    setSettings(prev => {
-      storageService.saveSettings(newSettings);
-      if (newSettings.activeProgram !== prev.activeProgram) {
-        storageService.saveActiveProgram(newSettings.activeProgram ?? null);
-        setActiveProgram(newSettings.activeProgram ?? null);
-      }
-      return newSettings;
-    });
-  }, []);
+    if (!storageService.saveSettings(newSettings)) return false;
+    const nextProgram = newSettings.activeProgram ?? null;
+    if (nextProgram !== activeProgram) {
+      storageService.saveActiveProgram(nextProgram);
+      setActiveProgram(nextProgram);
+    }
+    setSettings(newSettings);
+    return true;
+  }, [activeProgram]);
 
   const previousVolumeForTemplate = useCallback((templateId: string, excludeWorkoutId?: string) => {
     const match = history.find(h => h.templateId === templateId && h.id !== excludeWorkoutId);

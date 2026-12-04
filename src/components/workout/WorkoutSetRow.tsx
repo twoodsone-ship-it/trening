@@ -12,6 +12,7 @@ interface WorkoutSetRowProps {
   isBodyweight?: boolean;
   isCounterweight?: boolean;
   unilateral?: boolean;
+  targetEffort?: { rpe: number; rir: number };
   warmupIndex?: number;
   warmupCount?: number;
   onCycleType: () => void;
@@ -39,6 +40,7 @@ export const WorkoutSetRow: React.FC<WorkoutSetRowProps> = React.memo(({
   isBodyweight = false,
   isCounterweight = false,
   unilateral = false,
+  targetEffort,
   warmupIndex = 0,
   warmupCount = 1,
   onCycleType,
@@ -140,6 +142,11 @@ export const WorkoutSetRow: React.FC<WorkoutSetRowProps> = React.memo(({
             )}
             <Pencil className="w-3.5 h-3.5 text-muted shrink-0 self-center" strokeWidth={1.75} aria-hidden="true" />
           </span>
+          {!isWarmup && targetEffort && (
+            <span className="block text-xs text-forge-secondary font-mono">
+              Цель RPE {targetEffort.rpe}{!isTimed && ` · RIR ${targetEffort.rir}`}
+            </span>
+          )}
           {previousSet && (
             <span className="block text-xs text-muted mt-0.5 font-mono tabular-nums">
               Прошлый: {previousLabel}

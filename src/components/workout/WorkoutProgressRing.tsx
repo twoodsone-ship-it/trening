@@ -8,8 +8,8 @@ interface WorkoutProgressRingProps {
 
 export const WorkoutProgressRing: React.FC<WorkoutProgressRingProps> = ({
   percent,
-  size = 36,
-  stroke = 3
+  size = 40,
+  stroke = 3.5
 }) => {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -24,7 +24,7 @@ export const WorkoutProgressRing: React.FC<WorkoutProgressRingProps> = ({
         fill="none"
         stroke="currentColor"
         strokeWidth={stroke}
-        className="text-[var(--border-subtle)]"
+        className="text-[var(--border-strong)]"
       />
       <circle
         cx={size / 2}

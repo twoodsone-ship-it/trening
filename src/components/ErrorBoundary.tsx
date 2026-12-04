@@ -10,13 +10,15 @@ interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   confirmReset: boolean;
+  actionError: string | null;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   public state: ErrorBoundaryState = {
     hasError: !!this.props.fallbackError,
     error: this.props.fallbackError || null,
-    confirmReset: false
+    confirmReset: false,
+    actionError: null
   };
 
   public static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
@@ -51,10 +53,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       const link = document.createElement('a');
       link.href = url;
       link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.setState({ actionError: null });
     } catch (e) {
       console.error('Failed to trigger backup download:', e);
+      this.setState({ actionError: 'Не удалось скачать резервную копию. Проверьте доступ к памяти устройства.' });
     }
   };
 
@@ -66,6 +72,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       }
     } catch (e) {
       console.error('Failed to reset data:', e);
+      this.setState({ actionError: 'Не удалось сбросить данные приложения.' });
     }
   };
 
@@ -80,6 +87,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <p className="text-sm text-muted">
               Все данные тренировок сохранены на этом устройстве в безопасности. Перезагрузите страницу или скачайте резервную копию.
             </p>
+
+            {this.state.actionError && (
+              <div
+                role="alert"
+                className="p-3 rounded bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger-text)] text-left"
+              >
+                {this.state.actionError}
+              </div>
+            )}
 
             <div className="space-y-3 pt-2">
               <button

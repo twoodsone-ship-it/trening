@@ -167,7 +167,7 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
   return (
     <div className="w-full rounded bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] p-3.5 space-y-4 text-forge-text">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex bg-[var(--bg-surface)] p-1 rounded border border-[var(--border-subtle)] overflow-x-auto">
+        <div role="group" aria-label="Режим просмотра техники" className="flex bg-[var(--bg-surface)] p-1 rounded border border-[var(--border-subtle)] overflow-x-auto">
           {(
             [
               { id: 'gif' as const, label: 'GIF', icon: Activity },
@@ -178,19 +178,26 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
             <button
               key={m.id}
               type="button"
+              aria-pressed={viewMode === m.id}
               onClick={() => setViewMode(m.id)}
               className={cn(
                 'min-h-[44px] px-3 py-1.5 rounded-[3px] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap',
                 viewMode === m.id ? 'btn-accent' : 'text-muted'
               )}
             >
-              <m.icon className="w-3.5 h-3.5" strokeWidth={1.75} /> {m.label}
+              <m.icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> {m.label}
             </button>
           ))}
         </div>
         {viewMode === 'gif' && resolvedGifUrl && !gifError && (
-          <button type="button" onClick={() => setZoomed(z => !z)} className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] text-muted">
-            {zoomed ? <Minimize2 className="w-4 h-4" strokeWidth={1.75} /> : <Maximize2 className="w-4 h-4" strokeWidth={1.75} />}
+          <button
+            type="button"
+            aria-label={zoomed ? 'Уменьшить анимацию' : 'Увеличить анимацию'}
+            aria-pressed={zoomed}
+            onClick={() => setZoomed(z => !z)}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 btn-secondary text-muted"
+          >
+            {zoomed ? <Minimize2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> : <Maximize2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />}
           </button>
         )}
       </div>
@@ -248,8 +255,8 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
             max={100}
             value={scrub}
             onChange={e => setScrub(Number(e.target.value))}
-            className="w-full accent-[#FF5A1F] h-2"
-            aria-label="Амплитуда"
+            className="w-full py-3 accent-[#FF5A1F]"
+            aria-label="Амплитуда движения в процентах"
           />
           <div className="flex justify-between text-xs font-mono text-muted tabular-nums">
             <span>0% старт</span>

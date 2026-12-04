@@ -17,26 +17,28 @@ export function analyzeProgramHealth(
 ): ProgramAdaptationAdvice | null {
   if (!program) return null;
 
+  const startedAt = Date.parse(program.startedAt);
   const relevant = history
-    .filter(h => program.templateIds.includes(h.templateId))
+    .filter(h => {
+      const workoutStartedAt = Number.isFinite(h.startTime) ? h.startTime : h.endTime;
+      return program.templateIds.includes(h.templateId) && (!Number.isFinite(startedAt) || workoutStartedAt >= startedAt);
+    })
     .sort((a, b) => b.endTime - a.endTime);
 
   const now = Date.now();
   const last = relevant[0];
   if (!last) return null;
-  const daysSince = last ? (now - last.endTime) / 86400000 : Infinity;
+  const daysSince = (now - last.endTime) / 86400000;
 
   if (daysSince >= 14) {
-    const suggested = clampDays(Math.max(2, program.daysPerWeek - 1));
+    const suggested = program.daysPerWeek > 2 ? clampDays(program.daysPerWeek - 1) : undefined;
     return {
       id: 'missed-fortnight',
       severity: 'warning',
       title: 'Давно не тренировался',
-      message: last
-        ? `Прошло ${Math.floor(daysSince)} дн. с последней сессии. Имеет смысл снизить частоту и вернуться мягко.`
-        : 'Пока нет завершённых тренировок по этой программе. Начни с комфортного объёма.',
-      suggestedDaysPerWeek: suggested,
-      actionLabel: suggested < program.daysPerWeek ? `Снизить до ${suggested}×/нед` : 'Понятно'
+      message: `Прошло ${Math.floor(daysSince)} дн. с последней сессии. ${suggested ? 'Можно временно снизить частоту тренировок.' : 'Вернись к тренировкам с комфортным объёмом.'}`,
+      ...(suggested && { suggestedDaysPerWeek: suggested }),
+      actionLabel: suggested ? `Снизить до ${suggested}×/нед` : 'Понятно'
     };
   }
 

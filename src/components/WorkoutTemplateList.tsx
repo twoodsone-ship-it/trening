@@ -271,7 +271,10 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                   exercise.maxReps,
                   exercise.weightStep,
                   exercise.currentWeight,
-                  exercise.history
+                  exercise.history,
+                  undefined,
+                  undefined,
+                  { isCounterweight: exercise.isCounterweight, manualWeightUpdatedAt: exercise.manualWeightUpdatedAt }
                 );
                 const next = template.exercises[exIdx + 1];
                 const linked = !!(exercise.supersetGroupId && next?.supersetGroupId === exercise.supersetGroupId);

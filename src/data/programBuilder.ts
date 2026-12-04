@@ -335,7 +335,7 @@ export function buildProgramTemplates(
   alternateHeavyLight = false
 ): { program: ActiveProgram; templates: WorkoutTemplate[] } {
   const historyMap = new Map<string, ExerciseSession[]>();
-  const weightMap = new Map<string, number>();
+  const weightMap = new Map<string, Pick<Exercise, 'currentWeight' | 'manualWeightUpdatedAt'>>();
   const e1RMMap = new Map<string, number>();
   const heavyWeightMap = new Map<string, number>();
   const lightWeightMap = new Map<string, number>();
@@ -343,10 +343,15 @@ export function buildProgramTemplates(
   previousTemplates.forEach(t => {
     t.exercises.forEach(ex => {
       if (ex.history?.length) historyMap.set(ex.id, ex.history);
-      if (ex.currentWeight > 0) weightMap.set(ex.id, ex.currentWeight);
+      if (ex.currentWeight > 0 || ex.manualWeightUpdatedAt !== undefined || ex.isCounterweight) {
+        const previous = weightMap.get(ex.id);
+        if ((ex.manualWeightUpdatedAt ?? 0) >= (previous?.manualWeightUpdatedAt ?? 0)) {
+          weightMap.set(ex.id, { currentWeight: ex.currentWeight, manualWeightUpdatedAt: ex.manualWeightUpdatedAt });
+        }
+      }
       if (ex.estimated1RM && ex.estimated1RM > 0) e1RMMap.set(ex.id, ex.estimated1RM);
-      if (ex.heavyWeight && ex.heavyWeight > 0) heavyWeightMap.set(ex.id, ex.heavyWeight);
-      if (ex.lightWeight && ex.lightWeight > 0) lightWeightMap.set(ex.id, ex.lightWeight);
+      if (ex.heavyWeight !== undefined) heavyWeightMap.set(ex.id, ex.heavyWeight);
+      if (ex.lightWeight !== undefined) lightWeightMap.set(ex.id, ex.lightWeight);
       if (ex.coachNote) coachNoteMap.set(ex.id, ex.coachNote);
     });
   });
@@ -360,7 +365,7 @@ export function buildProgramTemplates(
     const adaptedIds = adaptExerciseIds(slot.exerciseIds, gymProfile);
     const exercises = adaptedIds.map(id => {
       const ex = createExercise(id, goal, historyMap);
-      if (weightMap.has(id)) ex.currentWeight = weightMap.get(id)!;
+      Object.assign(ex, weightMap.get(id));
       if (e1RMMap.has(id)) ex.estimated1RM = e1RMMap.get(id)!;
       if (heavyWeightMap.has(id)) ex.heavyWeight = heavyWeightMap.get(id)!;
       if (lightWeightMap.has(id)) ex.lightWeight = lightWeightMap.get(id)!;

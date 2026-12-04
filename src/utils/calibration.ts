@@ -204,6 +204,7 @@ export function applyCalibrationToTemplates(
 ): CalibrationApplyResult {
   const overwriteExisting = options.overwriteExisting ?? false;
   const dumbbellStepKg = options.dumbbellStepKg;
+  const updatedAt = Date.now();
   const canonical1RMs: Partial<Record<AnchorPattern, number>> = {};
 
   for (const input of inputs) {
@@ -265,6 +266,9 @@ export function applyCalibrationToTemplates(
         weightStep: effectiveStep,
         estimated1RM,
         currentWeight: nextWeight,
+        manualWeightUpdatedAt: ex.equipment === 'fixed-barbell' || !isModeWeightExempt(ex)
+          ? updatedAt
+          : ex.manualWeightUpdatedAt,
         heavyWeight: undefined,
         lightWeight: undefined
       };

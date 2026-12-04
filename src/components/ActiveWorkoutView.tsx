@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, Clock, Focus, Link2, Plus, X, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { roundWeight } from '../utils/roundWeight';
@@ -14,12 +15,14 @@ import type {
 } from '../types';
 import { soundService, wakeLockService } from '../services/audioService';
 import { calculateVolume, evaluateDoubleProgression } from '../services/progressionEngine';
+import { getCounterweightDeload } from '../utils/deload';
 import { storageService } from '../services/storageService';
 import type { CatalogExerciseItem } from '../data/exerciseCatalog';
 import { buildModeExercisePlan, isCompoundExercise, isModeWeightExempt, roundToExerciseStep } from '../utils/heavyLight';
 import { calculateCalibrated1RM } from '../utils/calibration';
 import { resolveAutoCoachNote } from '../utils/workoutNotes';
 import { DayTypeBadge } from './DayTypeBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ActiveExerciseCard } from './workout/ActiveExerciseCard';
 import { WorkoutProgressRing } from './workout/WorkoutProgressRing';
 import { RpePickerModal } from './RpePickerModal';
@@ -29,7 +32,7 @@ import { findFocusTarget, groupBySuperset, newSupersetGroupId } from '../utils/s
 import { restTimerStorage } from '../utils/restTimerStorage';
 import { createProgressiveWarmupSets } from '../utils/trialSet';
 import { getNextUpText } from '../utils/timerNextUp';
-import { calculateInSessionSetAdjustment, getSetCountRecommendation, adjustSubsequentCategoryExercises } from '../services/inSessionAdjust';
+import { calculateInSessionSetAdjustment, getSetCountRecommendation, adjustSubsequentCategoryExercises, findLastUncompletedWorkingSetIndex } from '../services/inSessionAdjust';
 import { cn } from '../utils/cn';
 import {
   EmptyWorkoutConfirmModal,
@@ -61,6 +64,7 @@ interface ActiveWorkoutViewProps {
   onFinishWorkout: (completed: CompletedWorkout) => boolean;
   onCancelWorkout: () => void;
   onTriggerRestTimer: (seconds: number, nextUp?: string) => void;
+  isRestTimerOpen?: boolean;
   /** Bumps when rest timer hits 0 — reopen focus for next set */
   restResumeNonce?: number;
   /** Register imperative resume so App can open focus after rest (incl. unlock) */
@@ -87,6 +91,26 @@ function patchSet(
   }));
 }
 
+const WorkoutElapsedBadge: React.FC<{ startTime: number }> = ({ startTime }) => {
+  const [elapsedMinutes, setElapsedMinutes] = useState(
+    () => Math.max(1, Math.round((Date.now() - startTime) / 60000))
+  );
+
+  useEffect(() => {
+    setElapsedMinutes(Math.max(1, Math.round((Date.now() - startTime) / 60000)));
+    const timer = window.setInterval(() => {
+      setElapsedMinutes(Math.max(1, Math.round((Date.now() - startTime) / 60000)));
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [startTime]);
+
+  return (
+    <span className="surface-inset px-1.5 py-0.5 flex items-center gap-1 font-mono text-forge-secondary">
+      <Clock className="w-3 h-3 text-accent" strokeWidth={1.75} aria-hidden="true" /> {elapsedMinutes} мин
+    </span>
+  );
+};
+
 export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   workoutName,
   templateId,
@@ -102,6 +126,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   onFinishWorkout,
   onCancelWorkout,
   onTriggerRestTimer,
+  isRestTimerOpen = false,
   restResumeNonce = 0,
   onRegisterFocusResume
 }) => {
@@ -115,16 +140,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   const [introducedExercises, setIntroducedExercises] = useState<Set<string>>(() => new Set());
   const [rpeTarget, setRpeTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
-  const [elapsedMinutes, setElapsedMinutes] = useState(
-    Math.max(1, Math.round((Date.now() - startTime) / 60000))
-  );
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setElapsedMinutes(Math.max(1, Math.round((Date.now() - startTime) / 60000)));
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [startTime]);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   useEffect(() => {
     wakeLockService.requestWakeLock();
@@ -139,12 +155,23 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   }, []);
 
   const [autoToast, setAutoToast] = useState<string | null>(null);
-  const autoToastTimerRef = useRef<any>(null);
+  const autoToastTimerRef = useRef<number | null>(null);
   const showAutoToast = (msg: string) => {
-    if (autoToastTimerRef.current) clearTimeout(autoToastTimerRef.current);
+    if (autoToastTimerRef.current !== null) window.clearTimeout(autoToastTimerRef.current);
     setAutoToast(msg);
-    autoToastTimerRef.current = setTimeout(() => setAutoToast(null), 4000);
+    autoToastTimerRef.current = window.setTimeout(() => {
+      setAutoToast(null);
+      autoToastTimerRef.current = null;
+    }, 4000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (autoToastTimerRef.current !== null) {
+        window.clearTimeout(autoToastTimerRef.current);
+      }
+    };
+  }, []);
 
   const [setCountAdvice, setSetCountAdvice] = useState<{
     exIdx: number;
@@ -389,7 +416,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       .flatMap(t => t.exercises)
       .find(ex => ex.id === newCatalogEx.id);
     const derivedHistory = storageService.deriveExerciseHistory(newCatalogEx.id, existingTemplateEx?.history);
-    const baseEx: Exercise = existingTemplateEx
+    const templateEx: Exercise = existingTemplateEx
       ? { ...existingTemplateEx, history: derivedHistory.length ? derivedHistory : existingTemplateEx.history }
       : {
           id: newCatalogEx.id,
@@ -411,12 +438,22 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           cardioIntensity: newCatalogEx.cardioIntensity,
           history: derivedHistory
         };
+    const baseEx: Exercise = {
+      ...templateEx,
+      isCounterweight: newCatalogEx.isCounterweight ?? templateEx.isCounterweight,
+      unilateral: newCatalogEx.unilateral ?? templateEx.unilateral
+    };
 
     const isStrengthReps = (baseEx.trackingMode || 'reps') === 'reps' && baseEx.category !== 'Cardio';
     const applySleepReduction = (sets: number) =>
       readiness === 'sleep_deprived' && cyclePhase !== 'deload' && isStrengthReps && sets >= 3
         ? Math.max(2, sets - 1)
         : sets;
+    const applyDeload = (weight: number) => {
+      if (cyclePhase !== 'deload') return weight;
+      if (baseEx.isCounterweight) return getCounterweightDeload(weight, baseEx.weightStep);
+      return isModeWeightExempt(baseEx) ? weight : roundToExerciseStep(weight * 0.9, baseEx.weightStep, baseEx.equipment);
+    };
 
     if (dayType) {
       const plan = buildModeExercisePlan(
@@ -430,9 +467,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       );
       const deloadAdjustedSets = cyclePhase === 'deload' ? Math.max(1, Math.ceil(plan.targetSets * 0.6)) : plan.targetSets;
       const targetSets = applySleepReduction(deloadAdjustedSets);
-      const targetWeight = cyclePhase === 'deload' && !isModeWeightExempt(baseEx)
-        ? roundToExerciseStep(plan.targetWeight * 0.9, baseEx.weightStep, baseEx.equipment)
-        : plan.targetWeight;
+      const targetWeight = applyDeload(plan.targetWeight);
       return {
         targetSets,
         minReps: plan.minReps,
@@ -441,7 +476,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         restSeconds: plan.restSeconds,
         isHeavyCompound: dayType === 'heavy' && isCompoundExercise(baseEx),
         recommendation: { ...plan.recommendation, nextWeight: targetWeight },
-        previousPerformance: plan.previousPerformance
+        previousPerformance: plan.previousPerformance,
+        isCounterweight: baseEx.isCounterweight,
+        unilateral: baseEx.unilateral
       };
     }
 
@@ -452,13 +489,13 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       baseEx.weightStep,
       baseEx.currentWeight,
       baseEx.history,
-      readiness
+      readiness,
+      undefined,
+      { isCounterweight: baseEx.isCounterweight, manualWeightUpdatedAt: baseEx.manualWeightUpdatedAt }
     );
     const deloadAdjustedSets = cyclePhase === 'deload' ? Math.max(1, Math.ceil(baseEx.targetSets * 0.6)) : baseEx.targetSets;
     const targetSets = applySleepReduction(deloadAdjustedSets);
-    const targetWeight = cyclePhase === 'deload' && !isModeWeightExempt(baseEx)
-      ? roundToExerciseStep(recommendation.nextWeight * 0.9, baseEx.weightStep, baseEx.equipment)
-      : recommendation.nextWeight;
+    const targetWeight = applyDeload(recommendation.nextWeight);
     return {
       targetSets,
       minReps: baseEx.minReps,
@@ -467,7 +504,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       restSeconds: baseEx.restSeconds,
       isHeavyCompound: false,
       recommendation: { ...recommendation, nextWeight: targetWeight },
-      previousPerformance: undefined
+      previousPerformance: undefined,
+      isCounterweight: baseEx.isCounterweight,
+      unilateral: baseEx.unilateral
     };
   };
 
@@ -543,8 +582,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         trackingMode: newCatalogEx.trackingMode || 'reps',
         defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
         cardioIntensity: newCatalogEx.cardioIntensity,
-        isCounterweight: newCatalogEx.isCounterweight,
-        unilateral: newCatalogEx.unilateral,
+        isCounterweight: resolved.isCounterweight,
+        unilateral: resolved.unilateral,
         coachNote: resolveAutoCoachNote(newCatalogEx, { decision: resolved.recommendation.decision }),
         swappedFromId: oldEx.swappedFromId || oldEx.exerciseId,
         previousPerformance: resolved.previousPerformance,
@@ -552,6 +591,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         recommendation: resolved.recommendation
       }))
     );
+    setSetCountAdvice(advice => advice?.exIdx === swappingExIndex ? null : advice);
     setSwappingExIndex(null);
   };
 
@@ -577,8 +617,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       trackingMode: newCatalogEx.trackingMode || 'reps',
       defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
       cardioIntensity: newCatalogEx.cardioIntensity,
-      isCounterweight: newCatalogEx.isCounterweight,
-      unilateral: newCatalogEx.unilateral,
+      isCounterweight: resolved.isCounterweight,
+      unilateral: resolved.unilateral,
       coachNote: resolveAutoCoachNote(newCatalogEx, { decision: resolved.recommendation.decision }),
       previousPerformance: resolved.previousPerformance,
       sets: [
@@ -628,6 +668,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         exerciseId: ex.exerciseId,
         name: ex.name,
         category: ex.category,
+        equipment: ex.equipment,
+        weightStep: ex.weightStep,
         targetSets: ex.targetSets,
         minReps: ex.minReps,
         maxReps: ex.maxReps,
@@ -686,14 +728,15 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     doFinish();
   };
 
-  const progress = workoutProgress(exercises);
-  const autoFocus = findFocusTarget(exercises);
-  const focusTarget =
-    forcedFocus &&
-    exercises[forcedFocus.exIdx]?.sets[forcedFocus.setIdx] &&
-    !exercises[forcedFocus.exIdx].sets[forcedFocus.setIdx].completed
+  const progress = useMemo(() => workoutProgress(exercises), [exercises]);
+  const focusTarget = useMemo(() => {
+    const autoFocus = findFocusTarget(exercises);
+    return forcedFocus &&
+      exercises[forcedFocus.exIdx]?.sets[forcedFocus.setIdx] &&
+      !exercises[forcedFocus.exIdx].sets[forcedFocus.setIdx].completed
       ? forcedFocus
       : autoFocus;
+  }, [exercises, forcedFocus]);
   const currentExIdx = focusTarget?.exIdx ?? expandedExIdx;
 
   useEffect(() => {
@@ -709,21 +752,28 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
 
   const exercisesRef = React.useRef(exercises);
   exercisesRef.current = exercises;
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
 
-  const openFocusForSet = (exIdx: number, setIdx: number) => {
+  const selectFocusSet = React.useCallback((exIdx: number, setIdx: number) => {
     setRpeTarget(null);
     setForcedFocus({ exIdx, setIdx });
     setExpandedExIdx(exIdx);
+  }, []);
+
+  const openFocusForSet = (exIdx: number, setIdx: number) => {
+    selectFocusSet(exIdx, setIdx);
     setFocusMode(true);
   };
 
   const resumeFocusAfterRest = React.useCallback(() => {
+    restTimerStorage.consumePendingFocusResume();
+    if (!focusModeRef.current) return false;
     const next = findFocusTarget(exercisesRef.current);
     if (!next) return false;
-    openFocusForSet(next.exIdx, next.setIdx);
-    restTimerStorage.consumePendingFocusResume();
+    selectFocusSet(next.exIdx, next.setIdx);
     return true;
-  }, []);
+  }, [selectFocusSet]);
 
   useEffect(() => {
     onRegisterFocusResume?.(() => {
@@ -767,27 +817,29 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     }
   }, []);
 
-  const blocks = groupBySuperset(
-    exercises.map((ex) => ({ ...ex, id: ex.exerciseId }))
-  );
+  const indexedBlocks = useMemo(() => {
+    const blocks = groupBySuperset(
+      exercises.map((ex) => ({ ...ex, id: ex.exerciseId }))
+    );
 
-  let cursor = 0;
-  const indexedBlocks = blocks.map(block => {
-    if (block.kind === 'single') {
-      const exIdx = cursor;
-      cursor += 1;
-      return { kind: 'single' as const, exIdx, item: exercises[exIdx] };
-    }
-    const start = cursor;
-    const indices = block.items.map((_, i) => start + i);
-    cursor += block.items.length;
-    return {
-      kind: 'superset' as const,
-      groupId: block.groupId,
-      indices,
-      items: indices.map(i => exercises[i])
-    };
-  });
+    let cursor = 0;
+    return blocks.map(block => {
+      if (block.kind === 'single') {
+        const exIdx = cursor;
+        cursor += 1;
+        return { kind: 'single' as const, exIdx, item: exercises[exIdx] };
+      }
+      const start = cursor;
+      const indices = block.items.map((_, i) => start + i);
+      cursor += block.items.length;
+      return {
+        kind: 'superset' as const,
+        groupId: block.groupId,
+        indices,
+        items: indices.map(i => exercises[i])
+      };
+    });
+  }, [exercises]);
 
   const renderCard = (ex: ActiveExerciseSession, exIdx: number) => (
     <ActiveExerciseCard
@@ -824,18 +876,20 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] bg-forge-base pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-forge-text">
-      <div className="sticky top-0 z-40 bg-forge-base border-b-2 border-[var(--border-subtle)] px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div className="sticky top-0 z-40 bg-forge-base border-b-2 border-[var(--border-strong)]">
+        <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 flex items-center gap-3">
             <div className="relative shrink-0">
               <WorkoutProgressRing percent={progress.percent} />
-              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold font-mono tabular-nums text-accent">
-                {progress.percent}
+              <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold font-mono tabular-nums text-accent">
+                {progress.percent}%
               </span>
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="font-display font-bold text-base sm:text-lg uppercase tracking-tight truncate" title={workoutName}>{workoutName}</h1>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h1 className="font-display font-bold text-base sm:text-lg uppercase tracking-tight leading-tight">
+                  {workoutName}
+                </h1>
                 {workoutMode === 'calibration' && (
                   <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--calibration-bg)] text-[var(--calibration-text)] border border-[var(--calibration-border)] shrink-0">
                     Калибровка
@@ -843,58 +897,68 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
                 )}
                 {dayType && <DayTypeBadge dayType={dayType} />}
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted mt-0.5 tabular-nums">
-                <span className="flex items-center gap-1 font-mono">
-                  <Clock className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} /> {elapsedMinutes} мин
-                </span>
-                <span>•</span>
-                <span className="font-mono text-accent font-bold">
-                  {progress.completed}/{progress.total}
+              <div className="flex items-center gap-1.5 text-xs mt-1 tabular-nums flex-wrap">
+                <WorkoutElapsedBadge startTime={startTime} />
+                <span className="surface-inset px-1.5 py-0.5 font-mono text-accent font-bold">
+                  Сеты {progress.completed}/{progress.total}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setFocusMode(v => !v)}
+              aria-label={focusMode ? 'Выключить фокус-режим' : 'Включить фокус-режим'}
+              aria-pressed={focusMode}
               className={cn(
                 'p-2.5 rounded border transition-colors min-h-[48px] min-w-[48px] flex items-center justify-center',
-                focusMode ? 'btn-accent' : 'bg-[var(--bg-surface)] text-muted border-[var(--border-subtle)]'
+                focusMode ? 'btn-accent' : 'btn-secondary text-muted'
               )}
               title="Фокус-режим"
             >
-              <Focus className="w-4 h-4" strokeWidth={1.75} />
+              <Focus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
             <button
               type="button"
-              onClick={onCancelWorkout}
-              className="px-3 py-2.5 min-h-[48px] text-xs font-semibold text-muted hover:text-[var(--danger-text)] rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+              onClick={() => setShowCancelConfirm(true)}
+              className="px-3 py-2.5 min-h-[48px] text-xs btn-ghost hover:text-[var(--danger-text)] hover:border-[var(--danger-border)]"
             >
               Отмена
             </button>
           </div>
         </div>
+        <div className="h-[3px] w-full bg-[var(--bg-surface-inset)]" aria-hidden="true">
+          <div
+            className="h-full bg-accent transition-[width] duration-300"
+            style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
+          />
+        </div>
       </div>
 
       {workoutMode === 'calibration' && (
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
-          <div className="p-3 rounded bg-[var(--calibration-bg)] border border-[var(--calibration-border)] text-xs text-[var(--calibration-text)] leading-snug">
+          <div className="p-3 rounded bg-[var(--calibration-bg)] border border-[var(--calibration-border)] rail-calibration text-xs text-[var(--calibration-text)] leading-snug">
             <span className="font-bold text-forge-text">Калибровка весов:</span> выполняй 6–8 повторений с шагом веса до ощущения RPE 7–8 (2–3 в запасе). Как только найдешь рабочий вес, переходи к следующему упражнению.
           </div>
         </div>
       )}
 
-      {autoToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded bg-[var(--bg-surface-elevated)] border-2 border-accent text-accent text-xs font-mono tabular-nums font-bold shadow-[var(--shadow-hard-md)] flex items-center gap-2">
-          <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+      {autoToast && createPortal(
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed top-20 inset-x-3 mx-auto w-fit max-w-md z-[240] px-4 py-2 rounded bg-[var(--bg-surface-elevated)] border-2 border-accent text-accent text-xs font-mono tabular-nums font-bold shadow-[var(--shadow-hard-md)] flex items-center gap-2"
+        >
+          <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
           <span>{autoToast}</span>
-        </div>
+        </div>,
+        document.body
       )}
 
       {setCountAdvice && (
-        <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
+        <div role="status" aria-live="polite" className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
           <div className="flex items-center justify-between gap-3 p-3 rounded bg-[var(--warning-bg)] border border-[var(--warning-border)] text-xs">
             <span className="font-semibold text-[var(--warning-text)]">{setCountAdvice.message}</span>
             <div className="flex items-center gap-2">
@@ -903,8 +967,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
                 onClick={() => {
                   if (setCountAdvice.type === 'remove') {
                     const ex = exercises[setCountAdvice.exIdx];
-                    if (ex && ex.sets.length > 1) {
-                      removeSet(setCountAdvice.exIdx, ex.sets.length - 1);
+                    const lastWorking = ex ? findLastUncompletedWorkingSetIndex(ex.sets) : -1;
+                    if (lastWorking !== -1) {
+                      removeSet(setCountAdvice.exIdx, lastWorking);
                     }
                   } else {
                     addSet(setCountAdvice.exIdx);
@@ -949,12 +1014,12 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           }
 
           return (
-            <div key={block.groupId + '-' + blockIdx} className="rounded border-2 border-accent bg-[var(--bg-surface-inset)] p-2 space-y-2">
-              <div className="px-2 pt-1 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-accent flex items-center gap-1">
-                  <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Суперсет
+            <div key={block.groupId + '-' + blockIdx} className="rounded border-2 border-accent border-l-4 bg-[var(--bg-surface-inset)] p-2.5 space-y-2 shadow-[var(--shadow-hard-sm)]">
+              <div className="px-1.5 pt-0.5 flex items-center justify-between">
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-accent flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> Суперсет · {block.indices.length} упр.
                 </span>
-                <button type="button" onClick={() => toggleSupersetPair(block.indices[0])} className="min-h-[44px] px-2 text-xs text-muted font-semibold">
+                <button type="button" onClick={() => toggleSupersetPair(block.indices[0])} className="min-h-[44px] px-2.5 btn-ghost text-xs">
                   Развязать
                 </button>
               </div>
@@ -966,40 +1031,44 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         <button
           type="button"
           onClick={() => setIsAddingExercise(true)}
-          className="w-full py-4 min-h-[52px] border border-dashed border-[var(--border-strong)] hover:border-accent rounded bg-[var(--bg-surface)] text-xs font-bold uppercase tracking-wider text-muted hover:text-accent transition-colors flex items-center justify-center gap-2"
+          className="w-full py-4 min-h-[52px] border border-dashed border-[var(--border-strong)] hover:border-accent rounded bg-[var(--bg-surface)] text-xs font-bold uppercase tracking-wider text-forge-secondary hover:text-accent transition-colors flex items-center justify-center gap-2"
         >
-          <Plus className="w-4 h-4" strokeWidth={1.75} /> Добавить упражнение
+          <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Добавить упражнение
         </button>
       </div>
 
       {/* Sticky bottom CTAs — Navigation hidden during active workout; pad for safe-area only */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--border-subtle)] bg-forge-base px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--border-strong)] bg-forge-base px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-2xl mx-auto flex items-center gap-2">
           {focusTarget && (
             <button
               type="button"
               onClick={() => openFocusForSet(focusTarget.exIdx, focusTarget.setIdx)}
-              className="flex-1 min-h-[52px] btn-accent text-sm uppercase tracking-wide flex items-center justify-center gap-2"
+              className="flex-1 min-w-0 min-h-[52px] px-3 btn-accent text-left flex items-center gap-2.5"
             >
-              <Focus className="w-4 h-4" strokeWidth={2} /> Начать сет
+              <Focus className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block text-xs uppercase tracking-wider font-black">Начать сет</span>
+                <span className="block text-[11px] font-medium truncate opacity-90">
+                  {exercises[focusTarget.exIdx].name}
+                </span>
+              </span>
             </button>
           )}
           <button
             type="button"
             onClick={handleFinish}
             className={cn(
-              'min-h-[52px] rounded text-sm font-bold flex items-center justify-center gap-1.5 px-4 border',
-              focusTarget
-                ? 'bg-[var(--bg-surface-elevated)] text-forge-text border-[var(--border-strong)]'
-                : 'flex-1 btn-accent'
+              'min-h-[52px] rounded text-sm font-bold flex items-center justify-center gap-1.5 px-4',
+              focusTarget ? 'btn-secondary shrink-0' : 'flex-1 btn-accent'
             )}
           >
-            <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} /> Завершить
+            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Завершить
           </button>
         </div>
       </div>
 
-      {focusMode && focusTarget && (
+      {focusMode && focusTarget && !isRestTimerOpen && !rpeTarget && (
         <FocusSetOverlay
           key={`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].sets[focusTarget.setIdx].id}`}
           exerciseNumber={focusTarget.exIdx + 1}
@@ -1028,7 +1097,6 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           }}
           onComplete={() => {
             toggleSetComplete(focusTarget.exIdx, focusTarget.setIdx);
-            setFocusMode(false);
             setForcedFocus(null);
           }}
         />
@@ -1120,6 +1188,20 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           doFinish();
         }}
         onBack={() => setShowEmptyConfirm(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={showCancelConfirm}
+        title="Отменить тренировку?"
+        message="Несохранённый прогресс текущей сессии будет потерян."
+        confirmLabel="Отменить тренировку"
+        cancelLabel="Продолжить"
+        tone="danger"
+        onConfirm={() => {
+          setShowCancelConfirm(false);
+          onCancelWorkout();
+        }}
+        onCancel={() => setShowCancelConfirm(false)}
       />
     </div>
   );

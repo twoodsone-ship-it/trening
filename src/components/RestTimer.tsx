@@ -4,6 +4,7 @@ import { soundService } from '../services/audioService';
 import { restTimerStorage } from '../utils/restTimerStorage';
 import { cn } from '../utils/cn';
 import { remainingRestSeconds, shiftRestDeadline } from '../utils/workoutMath';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface RestTimerProps {
   initialSeconds: number;
@@ -67,6 +68,12 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   isRunningRef.current = isRunning;
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const vibrationEnabledRef = useRef(vibrationEnabled);
+  vibrationEnabledRef.current = vibrationEnabled;
+  const voiceEnabledRef = useRef(voiceEnabled);
+  voiceEnabledRef.current = voiceEnabled;
 
   const fireFinished = (fromBackground = false) => {
     if (finishedFiredRef.current) return;
@@ -76,9 +83,9 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     restTimerStorage.clearEndsAt();
     restTimerStorage.markPendingFocusResume();
     if (fromBackground || document.hidden) notifyRestDone();
-    if (soundEnabled) soundService.playRestFinishedChime();
-    if (vibrationEnabled) soundService.haptic('timerDone');
-    if (voiceEnabled) soundService.speakCountdown(0, true);
+    if (soundEnabledRef.current) soundService.playRestFinishedChime();
+    if (vibrationEnabledRef.current) soundService.haptic('timerDone');
+    if (voiceEnabledRef.current) soundService.speakCountdown(0, true);
     onFinishedRef.current?.();
   };
 
@@ -102,13 +109,13 @@ export const RestTimer: React.FC<RestTimerProps> = ({
 
     const tick = () => {
       const remaining = remainingRestSeconds(targetEndTimeRef.current, Date.now());
-      setTimeLeft(remaining);
+      setTimeLeft(prev => (prev === remaining ? prev : remaining));
 
       if (remaining > 0 && remaining <= 3 && remaining !== lastBeepSecondsRef.current) {
         lastBeepSecondsRef.current = remaining;
-        if (soundEnabled) soundService.playCountdownBeep();
-        if (vibrationEnabled) soundService.haptic('timerTick');
-        if (voiceEnabled) soundService.speakCountdown(remaining, true);
+        if (soundEnabledRef.current) soundService.playCountdownBeep();
+        if (vibrationEnabledRef.current) soundService.haptic('timerTick');
+        if (voiceEnabledRef.current) soundService.speakCountdown(remaining, true);
       }
 
       if (remaining <= 0) {
@@ -119,7 +126,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     tick();
     const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
-  }, [isOpen, isRunning, done, soundEnabled, vibrationEnabled, voiceEnabled]);
+  }, [isOpen, isRunning, done]);
 
   // Unlock / tab focus: always reconcile, even if interval was frozen
   useEffect(() => {
@@ -148,6 +155,17 @@ export const RestTimer: React.FC<RestTimerProps> = ({
       window.removeEventListener('focus', reconcile);
     };
   }, [isOpen, done]);
+
+  const goToSet = () => {
+    fireFinished(false);
+    onClose();
+  };
+
+  const { containerRef, dialogProps } = useDialogA11y({
+    isOpen,
+    onClose: goToSet,
+    titleId: 'rest-timer-title'
+  });
 
   if (!isOpen) return null;
 
@@ -183,71 +201,105 @@ export const RestTimer: React.FC<RestTimerProps> = ({
     }
   };
 
-  const goToSet = () => {
-    fireFinished(false);
-    onClose();
-  };
-
   return (
-    <div className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto bg-forge-base text-forge-text flex items-center justify-center px-5 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] max-[500px]:items-start">
-      <div className="w-full max-w-sm text-center">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted">{isDone ? 'Отдых завершён' : 'Отдых'}</p>
-        <p className={cn('font-mono font-black text-[clamp(4.5rem,20vw,6.5rem)] leading-none tabular-nums mt-5', timeLeft <= 5 && !isDone ? 'text-[var(--danger-text)]' : 'text-accent')}>{formattedTime}</p>
-        <div className="h-1.5 bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] rounded-sm overflow-hidden mt-6 mb-8"><div className="h-full bg-accent transition-all duration-1000" style={{ width: `${isDone ? 100 : progressPercent}%` }} /></div>
+    <div
+      ref={containerRef}
+      {...dialogProps}
+      className="fixed inset-0 z-[60] h-[100dvh] overflow-y-auto bg-forge-base text-forge-text flex flex-col justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="w-full max-w-sm mx-auto flex-1 flex flex-col justify-between py-4 text-center">
+        <div className="space-y-4">
+          <p id="rest-timer-title" role="status" aria-live="polite" className="forge-eyebrow justify-center">
+            {isDone ? 'Таймер · готово' : 'Таймер отдыха'}
+          </p>
 
-        {nextUp && (
-          <div className="mb-6 px-3.5 py-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-forge-text font-medium tabular-nums">
-            {nextUp}
+          <div className="surface-card border-2 border-[var(--border-strong)] p-4 shadow-[var(--shadow-hard-md)] space-y-4">
+            <div className="surface-inset py-5 px-3">
+              <p
+                className={cn(
+                  'font-mono font-black text-[clamp(4.25rem,20vw,6rem)] leading-none tabular-nums',
+                  timeLeft <= 5 && !isDone ? 'text-[var(--danger-text)]' : 'text-accent'
+                )}
+              >
+                {formattedTime}
+              </p>
+            </div>
+            <div className="h-3.5 bg-forge-base border border-[var(--border-strong)] p-0.5 rounded-[2px] overflow-hidden">
+              <div
+                className={cn(
+                  'h-full transition-all duration-1000',
+                  timeLeft <= 5 && !isDone ? 'bg-[var(--danger-text)]' : 'bg-accent'
+                )}
+                style={{ width: `${isDone ? 100 : progressPercent}%` }}
+              />
+            </div>
           </div>
-        )}
 
-        {isDone ? (
-          <button
-            type="button"
-            onClick={goToSet}
-            className="w-full min-h-[56px] btn-accent font-bold text-base uppercase tracking-wide flex items-center justify-center"
-          >
-            К подходу
-          </button>
-        ) : (
-          <div className="flex items-center justify-between gap-2">
+          {nextUp && (
+            <div className="surface-panel rail-accent p-3 text-left space-y-0.5">
+              <p className="forge-section-label">Следующий подход</p>
+              <p className="text-xs text-forge-text font-medium tabular-nums">{nextUp}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="pt-6 space-y-2.5">
+          {isDone ? (
             <button
               type="button"
-              onClick={() => addTime(-15)}
-              className="flex-1 min-h-[48px] py-2 text-xs font-semibold font-mono tabular-nums bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded flex items-center justify-center gap-1"
+              onClick={goToSet}
+              className="w-full min-h-[56px] btn-accent font-bold text-base uppercase tracking-wide flex items-center justify-center"
             >
-              <Minus className="w-3.5 h-3.5" strokeWidth={1.75} /> 15с
+              К подходу
             </button>
-            <button
-              type="button"
-              onClick={togglePause}
-              className={cn(
-                'flex-1 min-h-[48px] py-2.5 font-semibold text-sm rounded flex items-center justify-center gap-1.5 border',
-                isRunning
-                  ? 'bg-[var(--bg-surface-elevated)] text-[var(--warning-text)] border-[var(--warning-border)]'
-                  : 'btn-accent'
-              )}
-            >
-              {isRunning ? (
-                <>
-                  <Pause className="w-4 h-4 fill-current" strokeWidth={1.75} /> Пауза
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4 fill-current" strokeWidth={1.75} /> Старт
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => addTime(30)}
-              className="flex-1 min-h-[48px] py-2 text-xs font-semibold font-mono tabular-nums bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded flex items-center justify-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> 30с
-            </button>
-          </div>
-        )}
-        {!isDone && <button type="button" onClick={goToSet} className="mt-5 min-h-[48px] px-4 text-sm text-muted">Пропустить отдых</button>}
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => addTime(-15)}
+                  className="flex-1 min-h-[52px] py-2 text-xs font-mono tabular-nums btn-secondary flex items-center justify-center gap-1"
+                >
+                  <Minus className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> 15с
+                </button>
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  className={cn(
+                    'flex-1 min-h-[52px] py-2.5 font-semibold text-sm rounded flex items-center justify-center gap-1.5 border',
+                    isRunning
+                      ? 'bg-[var(--bg-surface-elevated)] text-[var(--warning-text)] border-[var(--warning-border)]'
+                      : 'btn-accent'
+                  )}
+                >
+                  {isRunning ? (
+                    <>
+                      <Pause className="w-4 h-4 fill-current" strokeWidth={1.75} aria-hidden="true" /> Пауза
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-current" strokeWidth={1.75} aria-hidden="true" /> Старт
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addTime(30)}
+                  className="flex-1 min-h-[52px] py-2 text-xs font-mono tabular-nums btn-secondary flex items-center justify-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> 30с
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={goToSet}
+                className="w-full min-h-[48px] btn-ghost text-xs uppercase tracking-wider font-bold"
+              >
+                Пропустить отдых
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

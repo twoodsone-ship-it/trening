@@ -177,7 +177,10 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
             return (
               <div
                 key={anchor.pattern}
-                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)] p-3 space-y-2.5"
+                className={cn(
+                  'surface-inset p-3 space-y-2.5',
+                  rowError ? 'rail-danger border-[var(--danger-border)]' : e1rm > 0 ? 'rail-accent border-accent/60' : ''
+                )}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -202,7 +205,7 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
                       placeholder={`Напр. ${placeholderWeight}`}
                       value={row.weight}
                       onChange={e => updateRow(anchor.pattern, { weight: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-base font-mono font-bold text-forge-text focus:border-accent focus:outline-none tabular-nums"
+                      className="w-full min-h-[44px] px-3 rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-base font-mono font-bold text-forge-text focus:border-accent tabular-nums"
                     />
                   </label>
                   <label className="block">
@@ -215,7 +218,7 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
                       placeholder="8"
                       value={row.reps}
                       onChange={e => updateRow(anchor.pattern, { reps: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-base font-mono font-bold text-forge-text focus:border-accent focus:outline-none tabular-nums"
+                      className="w-full min-h-[44px] px-3 rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-base font-mono font-bold text-forge-text focus:border-accent tabular-nums"
                     />
                   </label>
                 </div>
@@ -227,13 +230,14 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
 
                 <div>
                   <span className="text-xs text-muted block mb-1">Усилие (RPE, опционально)</span>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div role="group" aria-label="Усилие RPE" className="grid grid-cols-4 gap-1.5">
                     {RPE_CHOICES.map(rpeVal => {
                       const active = row.rpe === rpeVal;
                       return (
                         <button
                           key={rpeVal}
                           type="button"
+                          aria-pressed={active}
                           onClick={() =>
                             updateRow(anchor.pattern, {
                               rpe: active ? undefined : rpeVal
@@ -256,7 +260,7 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
             );
           })}
 
-          <div className="flex items-center justify-between gap-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 surface-inset px-3 py-2.5">
             <div className="min-w-0">
               <span className="text-xs font-bold text-forge-text block">
                 Пересчитать и упражнения с историей
@@ -273,23 +277,13 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
               onClick={() => setOverwriteExisting(v => !v)}
               className="min-h-[44px] min-w-[48px] flex items-center justify-center shrink-0"
             >
-              <span
-                className={cn(
-                  'w-12 h-6 rounded-full transition-colors relative flex items-center px-1',
-                  overwriteExisting ? 'bg-accent' : 'bg-[var(--border-strong)]'
-                )}
-              >
-                <span
-                  className={cn(
-                    'w-4 h-4 rounded-full bg-forge-text transition-transform',
-                    overwriteExisting ? 'translate-x-6' : 'translate-x-0'
-                  )}
-                />
+              <span className="forge-switch-track" data-checked={overwriteExisting}>
+                <span className="forge-switch-thumb" />
               </span>
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)] px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 surface-inset px-3 py-2.5">
             <div className="min-w-0">
               <span className="text-xs font-bold text-forge-text block">Шаг гантелей в зале</span>
               <span className="text-xs text-muted block">Учитывается при округлении весов</span>
@@ -318,9 +312,9 @@ export const QuickCalibrationModal: React.FC<QuickCalibrationModalProps> = ({
             <button
               type="submit"
               disabled={validInputs.length === 0 || hasAnyRowError}
-              className="w-full btn-accent min-h-[52px] flex items-center justify-center gap-2 font-bold text-sm uppercase tracking-wide disabled:opacity-40"
+              className="w-full btn-accent min-h-[52px] flex items-center justify-center gap-2 font-bold text-sm uppercase tracking-wide"
             >
-              <Check className="w-4 h-4" strokeWidth={2} />
+              <Check className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
               Применить к программе ({validInputs.length}/{anchors.length})
             </button>
           </div>

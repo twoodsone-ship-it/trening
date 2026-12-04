@@ -83,12 +83,10 @@ export function calculateInSessionSetAdjustment(
   const minAllowedWeight = Math.max(0, targetWeight - maxAllowedDelta);
   const maxAllowedWeight = targetWeight + maxAllowedDelta;
 
-  let candidateWeight = completedSet.weight;
-  if (isFixedBarbell) {
-    candidateWeight = getAdjacentFixedBarbellWeight(candidateWeight, direction);
-  } else {
-    candidateWeight = roundWeight(candidateWeight + direction * effectiveStep);
-  }
+  const delta = direction === 1 ? roundIncreaseToStep(completedSet.weight, effectiveStep) : effectiveStep;
+  let candidateWeight = delta === 0 ? completedSet.weight : isFixedBarbell
+    ? getAdjacentFixedBarbellWeight(completedSet.weight, direction)
+    : Math.max(0, roundWeight(completedSet.weight + direction * delta));
 
   // Clamp within ±10% of starting weight
   if (candidateWeight < minAllowedWeight - 0.001) {
@@ -133,11 +131,23 @@ export function calculateInSessionSetAdjustment(
 
   return {
     updatedSets,
-    deltaWeight: actualDelta,
+    deltaWeight: firstAdjustedWeight === undefined ? 0 : actualDelta,
     restDeltaSeconds,
     nextWeight: firstAdjustedWeight,
     toastMessage
   };
+}
+
+function roundIncreaseToStep(weight: number, step: number): number {
+  return Math.round(Math.min(step, weight * 0.05) / step) * step;
+}
+
+export function findLastUncompletedWorkingSetIndex(sets: WorkoutSet[]): number {
+  for (let index = sets.length - 1; index >= 0; index--) {
+    const set = sets[index];
+    if (!set.completed && set.type !== 'warmup' && !set.isWarmup) return index;
+  }
+  return -1;
 }
 
 /**
@@ -188,7 +198,7 @@ export function getSetCountRecommendation(
 
 /**
  * Adjust subsequent unstarted exercises of the same category after all working sets of an exercise are finished.
- * If average RPE <= 6.5 -> +1 step.
+ * If average RPE <= 6.5 -> increase by up to one step after rounding.
  * If average RPE >= 9.5 -> -1 step.
  * Max ±1 step, once per exercise, skipping sets with manualWeight.
  */
@@ -244,37 +254,32 @@ export function adjustSubsequentCategoryExercises(
       ) {
         return ex;
       }
-      const hasStarted = ex.sets.some(s => s.completed);
+      const hasStarted = ex.sets.some(s => s.completed && s.type !== 'warmup' && !s.isWarmup);
       if (!hasStarted) {
-        adjustedCount++;
         const isFixedBarbell = ex.equipment === 'fixed-barbell';
         const step = ex.weightStep;
-
-        let newTargetWeight = ex.targetWeight;
-        if (isFixedBarbell) {
-          newTargetWeight = getAdjacentFixedBarbellWeight(ex.targetWeight, direction);
-        } else {
-          newTargetWeight = Math.max(0, roundWeight(ex.targetWeight + direction * step));
-        }
+        const delta = direction === 1 ? roundIncreaseToStep(ex.targetWeight, step) : step;
+        if (delta === 0) return ex;
+        const adjustWeight = (weight: number) => isFixedBarbell
+          ? getAdjacentFixedBarbellWeight(weight, direction)
+          : Math.max(0, roundWeight(weight + direction * delta));
 
         const newSets = ex.sets.map(s => {
-          if (s.manualWeight) return s;
-          let newWeight = s.weight;
-          if (isFixedBarbell) {
-            newWeight = getAdjacentFixedBarbellWeight(s.weight, direction);
-          } else {
-            newWeight = Math.max(0, roundWeight(s.weight + direction * step));
-          }
+          if (s.completed || s.type === 'warmup' || s.isWarmup || s.manualWeight) return s;
+          const newWeight = adjustWeight(s.weight);
+          if (newWeight === s.weight) return s;
           return {
             ...s,
             weight: newWeight,
             autoAdjusted: true
           };
         });
+        if (newSets.every((set, index) => set === ex.sets[index])) return ex;
 
+        adjustedCount++;
         return {
           ...ex,
-          targetWeight: newTargetWeight,
+          targetWeight: adjustWeight(ex.targetWeight),
           sets: newSets,
           categoryAdjusted: true
         };

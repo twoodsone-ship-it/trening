@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import {
   evaluateDoubleProgression,
+  hasNewerManualWeight,
   LONG_BREAK_DAYS
 } from '../services/progressionEngine';
 import { pluralize } from './pluralize';
@@ -401,11 +402,20 @@ export function buildModeExercisePlan(
   const maxReps = config.maxReps;
   const restSeconds = config.restSeconds;
 
-  // Fixed barbell, bodyweight, and counterweight exercises skip % e1RM scaling; only reps, sets, and rest adapt
+  if (hasNewerManualWeight(ex.manualWeightUpdatedAt, validHistory)) {
+    const recommendation = evaluateDoubleProgression(
+      targetSets, minReps, maxReps, ex.weightStep, ex.currentWeight, validHistory, readiness, now,
+      { manualWeightUpdatedAt: ex.manualWeightUpdatedAt }
+    );
+    return { targetSets, minReps, maxReps, restSeconds, targetWeight: recommendation.nextWeight, recommendation, previousPerformance };
+  }
+
+  // Fixed barbells, bodyweight and counterweights use their stored weights by mode.
   if (isModeWeightExempt(ex)) {
-    const baseWeight = roundWeight(ex.currentWeight);
+    const modeStoredWeight = dayType === 'heavy' ? ex.heavyWeight : ex.lightWeight;
+    const baseWeight = roundWeight(modeStoredWeight ?? ex.currentWeight);
     if (ex.isCounterweight || ex.id === 'chest-dips-machine' || ex.id === 'pull-ups-assisted') {
-      const cwHistory = modeRegularHistory.length ? modeRegularHistory : validHistory;
+      const cwHistory = modeHistory;
       const cwRec = cwHistory.length > 0
         ? evaluateDoubleProgression(targetSets, minReps, maxReps, ex.weightStep, baseWeight, cwHistory, readiness, now, { isCounterweight: true })
         : {
@@ -430,7 +440,7 @@ export function buildModeExercisePlan(
     }
 
     const equipmentNote = ex.equipment === 'fixed-barbell'
-      ? 'Фиксированная штанга: рабочий вес не меняется между режимами.'
+      ? 'Фиксированная штанга: используем рабочий вес для текущего режима.'
       : 'Упражнение с весом тела: целевые повторения и отдых адаптированы под режим.';
 
     return {
@@ -545,7 +555,7 @@ export function buildModeExercisePlan(
 
   // Keep this mode aligned upward if e1RM rose significantly in the other mode,
   // without overriding an intentional deload or long-break return.
-  const lastModeDate = new Date(modeHistory[modeHistory.length - 1].date).getTime();
+  const lastModeDate = Date.parse(lastModeSession?.date ?? '');
   const ageDays = Number.isFinite(lastModeDate) ? Math.max(0, (now.getTime() - lastModeDate) / 86400000) : 0;
   if (
     e1RM != null &&

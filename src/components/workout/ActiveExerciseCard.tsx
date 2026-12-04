@@ -44,7 +44,7 @@ const badgeStyles: Record<string, string> = {
   blue: 'bg-[var(--bg-surface-inset)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
 };
 
-export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
+export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(({
   exercise: ex,
   expanded,
   onToggleExpand,
@@ -84,28 +84,40 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
       : `${previousSet.weight} × ${previousSet.reps}`
     : null;
 
+  const allCompleted = ex.sets.length > 0 && completedCount === ex.sets.length;
+  const pct = ex.sets.length > 0 ? Math.round((completedCount / ex.sets.length) * 100) : 0;
+
   return (
     <div
       className={cn(
-        'rounded border transition-colors overflow-hidden',
+        'rounded transition-colors overflow-hidden',
         expanded
-          ? 'border-2 border-accent bg-[var(--bg-surface)]'
-          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+          ? 'surface-card border-2 border-accent border-l-4'
+          : allCompleted
+            ? 'surface-inset rail-success'
+            : 'surface-panel'
       )}
     >
       <button
         type="button"
         onClick={onToggleExpand}
-        className="w-full text-left p-4 min-h-[64px] flex items-center justify-between gap-3"
+        aria-expanded={expanded}
+        className="w-full text-left p-4 min-h-[64px] flex items-center justify-between gap-3 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-accent">{muscleCategoryLabel(ex.category)}</span>
-            <span className="text-xs font-mono tabular-nums text-muted">{completedCount}/{ex.sets.length} готово</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono text-xs font-bold uppercase tracking-wider text-accent">{muscleCategoryLabel(ex.category)}</span>
+            {allCompleted ? (
+              <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-[2px] bg-[var(--success-bg)] text-[var(--success-text)] border border-[var(--success-border)]">
+                ГОТОВО {completedCount}/{ex.sets.length}
+              </span>
+            ) : (
+              <span className="text-xs font-mono tabular-nums text-muted">{completedCount}/{ex.sets.length} готово</span>
+            )}
           </div>
-          <h2 className="font-display font-bold text-xl uppercase text-forge-text mt-0.5 truncate">{ex.name}</h2>
+          <h2 className="font-display font-bold text-xl uppercase text-forge-text mt-0.5 leading-snug">{ex.name}</h2>
           {!expanded && (
-            <p className="text-xs text-muted mt-0.5 font-mono tabular-nums">
+            <p className="text-xs text-muted mt-1 font-mono tabular-nums">
               {targetSummary}
               {previousSummary && (
                 <span className="text-[var(--text-secondary)]"> · прошлый {previousSummary}</span>
@@ -113,8 +125,16 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
             </p>
           )}
         </div>
-        <ChevronDown strokeWidth={1.75} className={cn('w-5 h-5 text-muted transition shrink-0', expanded && 'rotate-180 text-accent')} />
+        <ChevronDown strokeWidth={1.75} className={cn('w-5 h-5 text-muted transition shrink-0', expanded && 'rotate-180 text-accent')} aria-hidden="true" />
       </button>
+      {ex.sets.length > 0 && (
+        <div className="h-[2px] w-full bg-[var(--bg-surface-inset)]" aria-hidden="true">
+          <div
+            className={cn('h-full transition-[width] duration-200', allCompleted ? 'bg-[var(--success-border)]' : 'bg-accent')}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
 
       {expanded && (
         <div className="px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
@@ -122,29 +142,30 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
             <button
               type="button"
               onClick={onOpenTechnique}
-              className="min-h-[44px] px-3 py-2 rounded bg-[var(--accent-surface)] text-accent border border-accent text-xs font-semibold flex items-center gap-1.5"
+              className="min-h-[44px] px-3 py-2 surface-inset hover:border-accent text-forge-text text-xs font-semibold flex items-center gap-1.5"
             >
-              <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} /> Техника
+              <Sparkles className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} aria-hidden="true" /> Техника
             </button>
             <button
               type="button"
               onClick={onOpenSwap}
-              className="min-h-[44px] px-3 py-2 rounded bg-[var(--bg-surface-elevated)] text-forge-text border border-[var(--border-strong)] text-xs font-semibold flex items-center gap-1.5"
+              className="min-h-[44px] px-3 py-2 surface-inset hover:border-accent text-forge-text text-xs font-semibold flex items-center gap-1.5"
             >
-              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} /> Замена
+              <RefreshCw className="w-3.5 h-3.5 text-muted" strokeWidth={1.75} aria-hidden="true" /> Замена
             </button>
             {onReportDiscomfort && (
               <button
                 type="button"
                 onClick={() => setDiscomfortMenuOpen(v => !v)}
+                aria-expanded={discomfortMenuOpen}
                 className={cn(
                   'min-h-[44px] px-3 py-2 rounded border text-xs font-semibold flex items-center gap-1.5',
                   ex.discomfort
                     ? 'bg-[var(--danger-bg)] text-[var(--danger-text)] border-[var(--danger-border)]'
-                    : 'bg-[var(--bg-surface-elevated)] text-muted hover:text-[var(--warning-text)] border-[var(--border-strong)]'
+                    : 'surface-inset text-forge-secondary hover:text-[var(--warning-text)] hover:border-[var(--warning-border)]'
                 )}
               >
-                <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                 {ex.discomfort ? (ex.discomfortNote ? `Дискомфорт: ${ex.discomfortNote}` : 'Дискомфорт') : 'Дискомфорт'}
               </button>
             )}
@@ -152,17 +173,18 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
               <button
                 type="button"
                 onClick={onOpenPlateCalc}
-                className="min-h-[44px] min-w-[44px] p-2 rounded bg-[var(--bg-surface-elevated)] text-forge-text border border-[var(--border-strong)] flex items-center justify-center"
+                className="min-h-[44px] min-w-[44px] p-2 surface-inset hover:border-accent text-forge-text flex items-center justify-center"
                 aria-label="Калькулятор блинов"
               >
-                <Calculator className="w-4 h-4" strokeWidth={1.75} />
+                <Calculator className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
             {historySessions && historySessions.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowChart(v => !v)}
-                className="ml-auto min-h-[44px] text-xs font-bold text-accent px-2 py-1"
+                aria-expanded={showChart}
+                className="ml-auto min-h-[44px] px-3 py-2 surface-inset hover:border-accent text-xs font-bold text-accent"
               >
                 {showChart ? 'Скрыть график' : 'График'}
               </button>
@@ -225,46 +247,50 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
           )}
 
           {ex.coachNote && (
-            <div className="p-2.5 rounded border border-accent bg-[var(--accent-surface)] text-xs text-forge-text leading-snug">
-              <span className="font-bold text-accent uppercase tracking-wider mr-1.5">Тренер:</span>
+            <div className="p-2.5 surface-inset rail-accent text-xs text-forge-text leading-snug">
+              <span className="font-mono font-bold text-accent uppercase tracking-wider mr-1.5">Тренер:</span>
               <span>{ex.coachNote}</span>
             </div>
           )}
 
           {(ex.unilateral || ex.isCounterweight || (ex.equipment === 'bodyweight' && ex.weightStep > 0)) && (
-            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-muted">
+            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-forge-secondary">
               {ex.unilateral && (
-                <span className="px-2 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)]">
+                <span className="px-2 py-0.5 surface-inset">
                   {ex.equipment === 'dumbbell' ? 'Вес 1 гантели' : 'На 1 сторону'}
                 </span>
               )}
               {ex.isCounterweight && (
-                <span className="px-2 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)]">
+                <span className="px-2 py-0.5 surface-inset">
                   Противовес (меньше = тяжелее)
                 </span>
               )}
               {ex.equipment === 'bodyweight' && ex.weightStep > 0 && (
-                <span className="px-2 py-0.5 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)]">
+                <span className="px-2 py-0.5 surface-inset">
                   0 = свой вес · &gt;0 = на поясе
                 </span>
               )}
             </div>
           )}
 
-          <div className={cn('p-3 rounded border text-xs flex items-center justify-between gap-2', badgeClass)}>
+          <div className={cn('p-3 rounded border border-l-4 text-xs flex items-center justify-between gap-2', badgeClass)}>
             <div className="min-w-0">
-              <span className="font-bold text-forge-text block truncate">{cleanBadgeText(ex.recommendation.badgeText)}</span>
-              <span className="text-xs opacity-90 block truncate tabular-nums">
+              <span className="font-bold text-forge-text block leading-snug">{cleanBadgeText(ex.recommendation.badgeText)}</span>
+              <span className="text-xs text-forge-secondary block tabular-nums mt-0.5">
                 Цель: {targetSummary}
               </span>
             </div>
-            <span className="text-xs px-2 py-1 bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded-sm font-mono tabular-nums font-bold shrink-0">
+            <span className="text-xs px-2 py-1 surface-inset font-mono tabular-nums font-bold shrink-0">
               {ex.weightStep > 0 ? `+${ex.weightStep} кг` : 'техника'}
             </span>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted px-1">Подходы · прошлый результат</p>
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-[68px_minmax(0,1fr)_48px] gap-2 px-1 forge-section-label">
+              <span>Сет</span>
+              <span>Вес × повторы</span>
+              <span className="text-right">Старт</span>
+            </div>
             {(() => {
               const warmupSets = ex.sets.filter(s => s.type === 'warmup' || s.isWarmup);
               return ex.sets.map((set, setIdx) => {
@@ -330,4 +356,4 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = ({
       )}
     </div>
   );
-};
+});

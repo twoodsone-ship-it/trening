@@ -45,11 +45,11 @@ export const DayTypeSwitcher: React.FC<{
           aria-pressed={active}
           onClick={() => onChange(mode)}
           className={cn(
-            'min-h-[44px] px-3 py-1.5 rounded-[3px] text-xs font-bold uppercase tracking-wider transition-colors border',
+            'min-h-[44px] px-3 py-1.5 rounded-[3px] text-xs font-bold uppercase tracking-wider transition-colors border-2',
             active
               ? mode === 'heavy'
-                ? 'bg-[var(--heavy-bg)] text-[var(--heavy-text)] border-[var(--heavy-border)] border-2'
-                : 'bg-[var(--bg-surface-elevated)] text-[var(--light-text)] border-[var(--light-border)] border-2'
+                ? 'bg-[var(--heavy-bg)] text-[var(--heavy-text)] border-[var(--heavy-border)]'
+                : 'bg-[var(--bg-surface-elevated)] text-[var(--light-text)] border-[var(--light-border)]'
               : 'bg-transparent text-muted border-transparent hover:text-forge-text'
           )}
         >
@@ -165,7 +165,10 @@ export const HeavyLightConfigEditor: React.FC<{
         return (
           <div
             key={mode}
-            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)] p-3 space-y-2.5"
+            className={cn(
+              'surface-inset p-3 space-y-2.5 border-l-4',
+              isHeavy ? 'border-l-[var(--heavy-border)]' : 'border-l-[var(--light-border)]'
+            )}
           >
             <div className="flex items-center justify-between gap-2">
               <DayTypeBadge dayType={mode} />

@@ -31,20 +31,14 @@ export const ExerciseProgressionModal: React.FC<ExerciseProgressionModalProps> =
   const [weightStep, setWeightStep] = useState(exercise.weightStep);
   const [restSeconds, setRestSeconds] = useState(exercise.restSeconds);
 
-  if (!isOpen) return null;
-
-  const recommendation = evaluateDoubleProgression(
-    exercise.targetSets,
-    exercise.minReps,
-    exercise.maxReps,
-    exercise.weightStep,
-    exercise.currentWeight,
-    exercise.history
-  );
-
   const handleSaveSettings = () => {
     onUpdateExercise({
       ...exercise,
+      ...(weight !== exercise.currentWeight && {
+        manualWeightUpdatedAt: Date.now(),
+        heavyWeight: undefined,
+        lightWeight: undefined
+      }),
       currentWeight: weight,
       targetSets,
       minReps,
@@ -63,6 +57,18 @@ export const ExerciseProgressionModal: React.FC<ExerciseProgressionModalProps> =
       return exercise.history;
     }
   }, [exercise.id, exercise.history]);
+
+  const recommendation = evaluateDoubleProgression(
+    exercise.targetSets,
+    exercise.minReps,
+    exercise.maxReps,
+    exercise.weightStep,
+    exercise.currentWeight,
+    fullHistorySessions,
+    undefined,
+    undefined,
+    { isCounterweight: exercise.isCounterweight, manualWeightUpdatedAt: exercise.manualWeightUpdatedAt }
+  );
 
   const historyPoints = fullHistorySessions.map((h, idx) => ({
     session: idx + 1,
@@ -96,6 +102,8 @@ export const ExerciseProgressionModal: React.FC<ExerciseProgressionModalProps> =
     onClose,
     titleId: 'exercise-progression-title'
   });
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-forge-base/90 animate-fade-in">

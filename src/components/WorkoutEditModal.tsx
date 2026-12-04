@@ -6,6 +6,7 @@ import { sanitizeNumber } from '../utils/workoutMath';
 import { roundWeight } from '../utils/roundWeight';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { checkMuscleBalance } from '../utils/muscleBalance';
+import { muscleCategoryLabel } from '../utils/uiLabels';
 
 interface WorkoutEditModalProps {
   isOpen: boolean;
@@ -113,20 +114,20 @@ export const WorkoutEditModal: React.FC<WorkoutEditModalProps> = ({
             </div>
           )}
           {draft.exercises.map((ex, exIdx) => (
-            <div key={ex.exerciseId} className="bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded p-3.5 space-y-2.5">
-              <div className="flex justify-between items-center">
+            <div key={ex.exerciseId} className="surface-inset p-3.5 space-y-2">
+              <div className="flex justify-between items-center gap-2">
                 <span className="font-bold text-sm text-forge-text">{ex.name}</span>
-                <span className="text-xs text-muted font-mono uppercase">{ex.category}</span>
+                <span className="forge-section-label shrink-0">{muscleCategoryLabel(ex.category)}</span>
               </div>
 
-              <div className="space-y-2">
+              <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
                 {ex.sets.map((s, setIdx) => (
-                  <div key={s.setNumber} className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs bg-[var(--bg-surface)] p-2 rounded border border-[var(--border-subtle)]">
-                    <span className="font-mono text-muted w-10 sm:w-12 shrink-0 tabular-nums">
+                  <div key={s.setNumber} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs py-2">
+                    <span className="font-mono text-muted min-w-[4.5rem] shrink-0 tabular-nums">
                       {s.type === 'warmup' || s.isWarmup ? 'Разминка' : `Сет ${s.setNumber}`}
                     </span>
 
-                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap sm:flex-nowrap">
+                    <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
                       <div className="flex items-center gap-1 shrink-0">
                         <input
                           type="number"
@@ -134,7 +135,7 @@ export const WorkoutEditModal: React.FC<WorkoutEditModalProps> = ({
                           min="0"
                           value={s.weight}
                           onChange={e => handleWeightChange(exIdx, setIdx, e.target.value)}
-                          className="min-h-[44px] w-16 sm:w-20 text-center rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-forge-text font-mono tabular-nums font-bold text-base focus:border-accent focus:outline-none"
+                          className="min-h-[44px] w-16 sm:w-20 text-center rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-forge-text font-mono tabular-nums font-bold text-base focus:border-accent"
                           aria-label={`Вес для подхода ${s.setNumber}`}
                         />
                         <span className="text-muted text-xs">кг</span>
@@ -147,7 +148,7 @@ export const WorkoutEditModal: React.FC<WorkoutEditModalProps> = ({
                           min="0"
                           value={s.reps}
                           onChange={e => handleRepsChange(exIdx, setIdx, e.target.value)}
-                          className="min-h-[44px] w-14 sm:w-16 text-center rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-forge-text font-mono tabular-nums font-bold text-base focus:border-accent focus:outline-none"
+                          className="min-h-[44px] w-14 sm:w-16 text-center rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-forge-text font-mono tabular-nums font-bold text-base focus:border-accent"
                           aria-label={`Повторения для подхода ${s.setNumber}`}
                         />
                         <span className="text-muted text-xs">повт</span>
@@ -157,7 +158,7 @@ export const WorkoutEditModal: React.FC<WorkoutEditModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setRpeTarget({ exIdx, setIdx })}
-                      className="min-h-[44px] min-w-[44px] px-2.5 rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] font-mono tabular-nums text-xs font-bold text-accent shrink-0"
+                      className="min-h-[44px] min-w-[44px] px-2.5 btn-secondary font-mono tabular-nums text-xs text-accent shrink-0"
                     >
                       {s.rpe ? `@${s.rpe}` : 'RPE'}
                     </button>

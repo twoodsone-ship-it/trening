@@ -60,6 +60,16 @@ export function isEquipmentAllowed(equipment: EquipmentType | undefined, profile
   return ALLOWED[profile].includes(equipment);
 }
 
+export function getDefaultWeightStep(equipment: EquipmentType, dumbbellStepKg = 2): number {
+  switch (equipment) {
+    case 'dumbbell': return dumbbellStepKg;
+    case 'cable': return 4.5;
+    case 'fixed-barbell':
+    case 'machine': return 5;
+    default: return 2.5;
+  }
+}
+
 export function resolveExerciseForGym(exerciseId: string, profile: GymProfile): string {
   if (profile === 'full') return exerciseId;
   const item = EXERCISE_CATALOG[exerciseId];

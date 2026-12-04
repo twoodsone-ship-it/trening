@@ -1,7 +1,22 @@
-import type { ActiveProgram, Exercise, GymProfile, ProgramGoal, WorkoutTemplate } from '../types';
+import type { ActiveProgram, AppSettings, Exercise, GymProfile, ProgramGoal, WorkoutTemplate } from '../types';
 import { EXERCISE_CATALOG, getClosestFixedBarbellWeight } from '../data/exerciseCatalog';
 import { isModeWeightExempt, roundToExerciseStep } from './heavyLight';
 import { MAX_CALIBRATION_WEIGHT_KG } from './calibration';
+import { isEquipmentAllowed } from './equipmentMap';
+import { roundWeight } from './roundWeight';
+
+export const AI_COACH_SAFETY_LIMITS = {
+  maxWeightDeltaPct: 0.1,
+  minSets: 1,
+  maxSets: 6,
+  minReps: 1,
+  maxReps: 30,
+  minBackupSlots: 3,
+  maxBackupSlots: 5
+} as const;
+
+export const AI_COACH_BACKUPS_STORAGE_KEY = 'ironforge_ai_coach_backups_v1';
+export const MAX_AI_COACH_BACKUPS = AI_COACH_SAFETY_LIMITS.maxBackupSlots;
 
 export interface AiCoachExercisePatch {
   exerciseId: string;
@@ -10,12 +25,62 @@ export interface AiCoachExercisePatch {
   suggestedRepRange?: string;
   replaceWithExerciseId?: string;
   comment?: string;
+  /** Preserved invalid raw values so preview reports exact skip reasons instead of crashing */
+  invalidWeightRaw?: unknown;
+  invalidSetsRaw?: unknown;
+  invalidRepRangeRaw?: unknown;
 }
 
 export interface AiCoachPayload {
   programNote?: string;
   deloadAction?: 'force' | 'skip' | 'auto';
   exercises: AiCoachExercisePatch[];
+}
+
+export type AiCoachChangeKind =
+  | 'weight'
+  | 'sets'
+  | 'reps'
+  | 'swap'
+  | 'comment'
+  | 'deload'
+  | 'program_note'
+  | 'unknown_exercise'
+  | 'empty_patch';
+
+export interface AiCoachChangeItem {
+  id: string;
+  kind: AiCoachChangeKind;
+  exerciseId?: string;
+  exerciseName: string;
+  fieldLabel: string;
+  beforeLabel: string;
+  afterLabel: string;
+  status: 'applicable' | 'skipped';
+  skipReason?: string;
+  templateIndex?: number;
+  exerciseIndex?: number;
+  // Resolved internal apply payload
+  nextWeightKg?: number;
+  nextSets?: number;
+  nextMinReps?: number;
+  nextMaxReps?: number;
+  replaceWithExerciseId?: string;
+  nextComment?: string;
+  deloadAction?: 'force' | 'skip' | 'auto';
+  programNote?: string;
+}
+
+export interface AiCoachPreviewResult {
+  payload: AiCoachPayload;
+  items: AiCoachChangeItem[];
+  applicableCount: number;
+  skippedCount: number;
+}
+
+export interface AiCoachParseResult {
+  payload: AiCoachPayload | null;
+  error: string | null;
 }
 
 export interface AiCoachApplyResult {
@@ -26,61 +91,146 @@ export interface AiCoachApplyResult {
   swappedCount: number;
   repOrSetUpdatesCount: number;
   deloadUpdated: boolean;
+  appliedCount: number;
+  skippedCount: number;
   summaryLines: string[];
 }
 
-function parseRepRange(raw?: string): { minReps: number; maxReps: number } | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const nums = raw.match(/\d+/g)?.map(n => Number.parseInt(n, 10)).filter(n => Number.isFinite(n) && n > 0 && n <= 60);
-  if (!nums || nums.length === 0) return null;
-  if (nums.length === 1) return { minReps: nums[0], maxReps: nums[0] };
-  const minReps = Math.min(nums[0], nums[1]);
-  const maxReps = Math.max(nums[0], nums[1]);
-  return { minReps, maxReps };
+export interface AiCoachBackupSnapshot {
+  id: string;
+  createdAt: string;
+  summaryLabel: string;
+  templates: WorkoutTemplate[];
+  program: ActiveProgram | null;
+  settings: AppSettings;
+}
+
+function parseFiniteNumeric(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(',', '.');
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function parseRawRepRange(raw: string): { minReps: number; maxReps: number; validSyntax: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { minReps: 0, maxReps: 0, validSyntax: false };
+
+  const singleMatch = trimmed.match(/^(-?\d+)$/);
+  if (singleMatch) {
+    const val = Number.parseInt(singleMatch[1], 10);
+    return Number.isFinite(val)
+      ? { minReps: val, maxReps: val, validSyntax: true }
+      : { minReps: 0, maxReps: 0, validSyntax: false };
+  }
+
+  const rangeMatch = trimmed.match(/^(-?\d+)\s*(?:[-–—]|до)\s*(-?\d+)$/i);
+  if (rangeMatch) {
+    const a = Number.parseInt(rangeMatch[1], 10);
+    const b = Number.parseInt(rangeMatch[2], 10);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      return { minReps: 0, maxReps: 0, validSyntax: false };
+    }
+    return {
+      minReps: Math.min(a, b),
+      maxReps: Math.max(a, b),
+      validSyntax: true
+    };
+  }
+
+  return { minReps: 0, maxReps: 0, validSyntax: false };
 }
 
 function sanitizeExercisePatch(raw: unknown): AiCoachExercisePatch | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
   const exerciseId = typeof obj.exerciseId === 'string' ? obj.exerciseId.trim() : '';
   if (!exerciseId) return null;
 
-  const weightVal = typeof obj.suggestedWeightKg === 'number'
-    ? obj.suggestedWeightKg
-    : typeof obj.suggestedWeightKg === 'string'
-      ? Number(obj.suggestedWeightKg.replace(',', '.'))
-      : undefined;
+  const patch: AiCoachExercisePatch = { exerciseId };
 
-  const setsVal = typeof obj.suggestedSets === 'number'
-    ? obj.suggestedSets
-    : typeof obj.suggestedSets === 'string'
-      ? Number.parseInt(obj.suggestedSets, 10)
-      : undefined;
+  // Unknown extra fields on obj are intentionally ignored
+  if (obj.suggestedWeightKg !== undefined && obj.suggestedWeightKg !== null && obj.suggestedWeightKg !== '') {
+    const numWeight = parseFiniteNumeric(obj.suggestedWeightKg);
+    if (numWeight !== null) {
+      patch.suggestedWeightKg = numWeight;
+    } else {
+      patch.invalidWeightRaw = obj.suggestedWeightKg;
+    }
+  }
 
-  return {
-    exerciseId,
-    suggestedWeightKg: Number.isFinite(weightVal) && (weightVal as number) >= 0 && (weightVal as number) <= MAX_CALIBRATION_WEIGHT_KG
-      ? weightVal
-      : undefined,
-    suggestedSets: Number.isFinite(setsVal) && (setsVal as number) >= 1 && (setsVal as number) <= 8
-      ? Math.round(setsVal as number)
-      : undefined,
-    suggestedRepRange: typeof obj.suggestedRepRange === 'string' ? obj.suggestedRepRange.trim() : undefined,
-    replaceWithExerciseId: typeof obj.replaceWithExerciseId === 'string' && obj.replaceWithExerciseId.trim()
-      ? obj.replaceWithExerciseId.trim()
-      : undefined,
-    comment: typeof obj.comment === 'string' ? obj.comment.trim() : undefined
-  };
+  if (obj.suggestedSets !== undefined && obj.suggestedSets !== null && obj.suggestedSets !== '') {
+    const numSets = parseFiniteNumeric(obj.suggestedSets);
+    if (numSets !== null) {
+      patch.suggestedSets = numSets;
+    } else {
+      patch.invalidSetsRaw = obj.suggestedSets;
+    }
+  }
+
+  if (obj.suggestedRepRange !== undefined && obj.suggestedRepRange !== null) {
+    if (typeof obj.suggestedRepRange === 'string') {
+      const trimmedRange = obj.suggestedRepRange.trim();
+      if (trimmedRange) patch.suggestedRepRange = trimmedRange;
+    } else if (typeof obj.suggestedRepRange === 'number' && Number.isFinite(obj.suggestedRepRange)) {
+      patch.suggestedRepRange = String(obj.suggestedRepRange);
+    } else {
+      patch.invalidRepRangeRaw = obj.suggestedRepRange;
+    }
+  }
+
+  if (typeof obj.replaceWithExerciseId === 'string') {
+    const trimmedSwap = obj.replaceWithExerciseId.trim();
+    if (trimmedSwap) patch.replaceWithExerciseId = trimmedSwap;
+  }
+
+  if (typeof obj.comment === 'string') {
+    const trimmedComment = obj.comment.trim();
+    if (trimmedComment) patch.comment = trimmedComment;
+  }
+
+  return patch;
+}
+
+function* findBalancedJson(text: string): Generator<string> {
+  const brackets: string[] = [];
+  let start = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') quoted = false;
+    } else if (char === '{' || char === '[') {
+      if (!brackets.length) start = i;
+      brackets.push(char === '{' ? '}' : ']');
+    } else if (brackets.length) {
+      if (char === '"') quoted = true;
+      else if (char === '}' || char === ']') {
+        if (brackets.pop() !== char) brackets.length = 0;
+        else if (!brackets.length) yield text.slice(start, i + 1);
+      }
+    }
+  }
 }
 
 /**
- * Extracts a JSON block (fenced ```json ... ``` or raw array/object) from an AI coach reply.
+ * Parses and strictly validates AI Coach JSON response with readable error messages.
  */
-export function parseAiCoachPayload(rawText: string): AiCoachPayload | null {
-  if (!rawText || typeof rawText !== 'string') return null;
-  const trimmed = rawText.trim();
-  if (!trimmed) return null;
+export function parseAiCoachInput(rawText: string): AiCoachParseResult {
+  if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
+    return { payload: null, error: 'Вставьте ответ ИИ-тренера с JSON-блоком.' };
+  }
 
+  const trimmed = rawText.trim();
   const candidates: string[] = [];
   const fencedRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
   let match: RegExpExecArray | null;
@@ -89,49 +239,120 @@ export function parseAiCoachPayload(rawText: string): AiCoachPayload | null {
   }
   candidates.push(trimmed);
 
-  // Also try extracting the last top-level JSON array or object if surrounded by prose
-  const firstBracket = trimmed.lastIndexOf('[');
-  const lastBracket = trimmed.lastIndexOf(']');
-  if (firstBracket !== -1 && lastBracket > firstBracket) {
-    candidates.push(trimmed.slice(firstBracket, lastBracket + 1));
-  }
-  const firstBrace = trimmed.lastIndexOf('{');
+  const firstBrace = trimmed.indexOf('{');
   const lastBrace = trimmed.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
   }
 
-  for (const candidate of candidates) {
+  let sawValidJsonSyntax = false;
+  let sawParseSyntaxError = false;
+  let schemaError: string | null = null;
+
+  const jsonCandidates = function* () {
+    yield* candidates;
+    yield* findBalancedJson(trimmed);
+  };
+  for (const candidate of jsonCandidates()) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(candidate);
-      if (Array.isArray(parsed)) {
-        const exercises = parsed.map(sanitizeExercisePatch).filter((x): x is AiCoachExercisePatch => x !== null);
-        if (exercises.length > 0) {
-          return { exercises };
-        }
-      } else if (parsed && typeof parsed === 'object') {
-        const obj = parsed as Record<string, unknown>;
-        const rawExercises = Array.isArray(obj.exercises) ? obj.exercises : [];
-        const exercises = rawExercises.map(sanitizeExercisePatch).filter((x): x is AiCoachExercisePatch => x !== null);
-        const deloadAction =
-          obj.deloadAction === 'force' || obj.deloadAction === 'skip' || obj.deloadAction === 'auto'
-            ? obj.deloadAction
-            : undefined;
-        const programNote = typeof obj.programNote === 'string' ? obj.programNote.trim() : undefined;
-        if (exercises.length > 0 || deloadAction || programNote) {
-          return { exercises, deloadAction, programNote };
-        }
-      }
+      parsed = JSON.parse(candidate);
+      sawValidJsonSyntax = true;
     } catch {
-      // Try next candidate
+      if (candidate.includes('{') || candidate.includes('[')) {
+        sawParseSyntaxError = true;
+      }
+      continue;
+    }
+
+    if (Array.isArray(parsed)) {
+      const exercises = parsed.map(sanitizeExercisePatch).filter((x): x is AiCoachExercisePatch => x !== null);
+      if (exercises.length > 0) {
+        return { payload: { exercises }, error: null };
+      }
+      schemaError = 'Массив JSON не содержит упражнений с корректным полем exerciseId.';
+      continue;
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const obj = parsed as Record<string, unknown>;
+      if (obj.exercises !== undefined && !Array.isArray(obj.exercises)) {
+        schemaError = 'Поле exercises в JSON должно быть массивом.';
+        continue;
+      }
+      const rawExercises = Array.isArray(obj.exercises) ? obj.exercises : [];
+      const exercises = rawExercises.map(sanitizeExercisePatch).filter((x): x is AiCoachExercisePatch => x !== null);
+      const deloadAction =
+        obj.deloadAction === 'force' || obj.deloadAction === 'skip' || obj.deloadAction === 'auto'
+          ? obj.deloadAction
+          : undefined;
+      const programNote = typeof obj.programNote === 'string' && obj.programNote.trim() ? obj.programNote.trim() : undefined;
+
+      if (exercises.length > 0 || deloadAction || programNote) {
+        return { payload: { exercises, deloadAction, programNote }, error: null };
+      }
+
+      if (rawExercises.length > 0) {
+        schemaError = 'Ни одно упражнение в JSON не содержит валидного идентификатора exerciseId.';
+      } else {
+        schemaError = 'JSON не содержит изменений (ожидается непустой массив exercises, deloadAction или programNote).';
+      }
     }
   }
 
-  return null;
+  if ((!sawValidJsonSyntax || !schemaError) && sawParseSyntaxError) {
+    return {
+      payload: null,
+      error: 'Битый JSON: не удалось разобрать скобки, запятые или кавычки. Скопируйте блок целиком без обрезания.'
+    };
+  }
+
+  if (schemaError) {
+    return { payload: null, error: schemaError };
+  }
+
+  return {
+    payload: null,
+    error: 'Не найден JSON-блок от ИИ. Вставьте весь ответ ИИ с массивом или объектом правок.'
+  };
+}
+
+/**
+ * Extracts a JSON block (fenced ```json ... ``` or raw array/object) from an AI coach reply.
+ */
+export function parseAiCoachPayload(rawText: string): AiCoachPayload | null {
+  return parseAiCoachInput(rawText).payload;
+}
+
+const EQUIPMENT_LABELS: Record<string, string> = {
+  barbell: 'штанга',
+  'fixed-barbell': 'фиксированная штанга',
+  dumbbell: 'гантели',
+  cable: 'блоки',
+  machine: 'тренажёр',
+  bodyweight: 'собственный вес',
+  cardio: 'кардио'
+};
+
+const DELOAD_ACTION_LABELS: Record<'force' | 'skip' | 'auto', string> = {
+  force: 'Включить неделю разгрузки',
+  skip: 'Перенести плановую разгрузку',
+  auto: 'Автоматический режим разгрузки'
+};
+
+function currentDeloadLabel(program: ActiveProgram): string {
+  if (program.deloadOverride === 'force') return 'Включена вручную';
+  if (program.deloadOverride === 'skip') return 'Перенесена';
+  return 'Авто';
+}
+
+function lookupCatalogItem(id: unknown) {
+  if (typeof id !== 'string' || !id) return undefined;
+  return Object.hasOwn(EXERCISE_CATALOG, id) ? EXERCISE_CATALOG[id] : undefined;
 }
 
 function buildReplacedExercise(newId: string, existing: Exercise): Exercise {
-  const cat = EXERCISE_CATALOG[newId];
+  const cat = lookupCatalogItem(newId);
   if (!cat) return existing;
   return {
     id: cat.id,
@@ -155,8 +376,514 @@ function buildReplacedExercise(newId: string, existing: Exercise): Exercise {
     cardioIntensity: cat.cardioIntensity,
     isCounterweight: cat.isCounterweight,
     unilateral: cat.unilateral,
+    // Always preserve manual user notes & coachNote across swaps
+    notes: existing.notes,
     coachNote: existing.coachNote,
     history: []
+  };
+}
+
+/**
+ * Builds an explicit preview of all proposed AI changes, checking safety bounds,
+ * catalog validity, muscle-group equivalence and gym-profile equipment rules.
+ */
+export function buildAiCoachPreview(
+  templates: WorkoutTemplate[],
+  program: ActiveProgram | null,
+  payload: AiCoachPayload,
+  options: { gymProfile?: GymProfile; currentCycleBlock?: number } = {}
+): AiCoachPreviewResult {
+  const gymProfile: GymProfile = options.gymProfile || program?.gymProfile || 'full';
+  const items: AiCoachChangeItem[] = [];
+  const patchById = new Map<string, AiCoachExercisePatch>();
+
+  for (const patch of payload.exercises) {
+    patchById.set(patch.exerciseId, patch);
+  }
+
+  const matchedExerciseIds = new Set<string>();
+
+  templates.forEach((template, templateIndex) => {
+    template.exercises.forEach((ex, exerciseIndex) => {
+      const patch = patchById.get(ex.id);
+      if (!patch) return;
+      matchedExerciseIds.add(ex.id);
+
+      const basePrefix = `${templateIndex}:${exerciseIndex}:${ex.id}`;
+      let activeContextEx: Exercise = ex;
+      let patchProducedItem = false;
+
+      // 1. Exercise Swap validation (catalog + muscle category + gym profile equipment)
+      if (patch.replaceWithExerciseId !== undefined) {
+        patchProducedItem = true;
+        if (patch.replaceWithExerciseId === ex.id) {
+          items.push({
+            id: `${basePrefix}:swap`,
+            kind: 'swap',
+            exerciseId: ex.id,
+            exerciseName: ex.name,
+            fieldLabel: 'Замена',
+            beforeLabel: ex.name,
+            afterLabel: 'Пропущено',
+            status: 'skipped',
+            skipReason: 'Указано то же самое упражнение',
+            templateIndex,
+            exerciseIndex
+          });
+        } else {
+          const targetCat = lookupCatalogItem(patch.replaceWithExerciseId);
+          if (!targetCat) {
+            items.push({
+              id: `${basePrefix}:swap`,
+              kind: 'swap',
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              fieldLabel: 'Замена',
+              beforeLabel: ex.name,
+              afterLabel: patch.replaceWithExerciseId,
+              status: 'skipped',
+              skipReason: 'Упражнения для замены нет в каталоге',
+              templateIndex,
+              exerciseIndex
+            });
+          } else if (targetCat.category !== ex.category) {
+            items.push({
+              id: `${basePrefix}:swap`,
+              kind: 'swap',
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              fieldLabel: 'Замена',
+              beforeLabel: ex.name,
+              afterLabel: targetCat.name,
+              status: 'skipped',
+              skipReason: `Другая группа мышц (${targetCat.category} вместо ${ex.category})`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else if (!isEquipmentAllowed(targetCat.equipment, gymProfile)) {
+            const equipLabel = EQUIPMENT_LABELS[targetCat.equipment] || targetCat.equipment;
+            items.push({
+              id: `${basePrefix}:swap`,
+              kind: 'swap',
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              fieldLabel: 'Замена',
+              beforeLabel: ex.name,
+              afterLabel: targetCat.name,
+              status: 'skipped',
+              skipReason: `Оборудование «${equipLabel}» недоступно в профиле зала`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else {
+            items.push({
+              id: `${basePrefix}:swap`,
+              kind: 'swap',
+              exerciseId: ex.id,
+              exerciseName: ex.name,
+              fieldLabel: 'Замена',
+              beforeLabel: ex.name,
+              afterLabel: targetCat.name,
+              status: 'applicable',
+              templateIndex,
+              exerciseIndex,
+              replaceWithExerciseId: targetCat.id
+            });
+            activeContextEx = buildReplacedExercise(targetCat.id, ex);
+          }
+        }
+      }
+
+      // 2. Weight delta safety check (±10% max, >= equipment step min)
+      if (patch.invalidWeightRaw !== undefined) {
+        patchProducedItem = true;
+        items.push({
+          id: `${basePrefix}:weight`,
+          kind: 'weight',
+          exerciseId: ex.id,
+          exerciseName: activeContextEx.name,
+          fieldLabel: 'Вес',
+          beforeLabel: `${activeContextEx.currentWeight} кг`,
+          afterLabel: String(patch.invalidWeightRaw),
+          status: 'skipped',
+          skipReason: 'Некорректное числовое значение веса',
+          templateIndex,
+          exerciseIndex
+        });
+      } else if (patch.suggestedWeightKg !== undefined) {
+        patchProducedItem = true;
+        const rawWeight = patch.suggestedWeightKg;
+        if (activeContextEx.trackingMode === 'duration' || activeContextEx.category === 'Cardio') {
+          items.push({
+            id: `${basePrefix}:weight`,
+            kind: 'weight',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Вес',
+            beforeLabel: `${activeContextEx.currentWeight} кг`,
+            afterLabel: `${rawWeight} кг`,
+            status: 'skipped',
+            skipReason: 'Вес не применяется для кардио и упражнений на время',
+            templateIndex,
+            exerciseIndex
+          });
+        } else if (rawWeight < 0 || rawWeight > MAX_CALIBRATION_WEIGHT_KG) {
+          items.push({
+            id: `${basePrefix}:weight`,
+            kind: 'weight',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Вес',
+            beforeLabel: `${activeContextEx.currentWeight} кг`,
+            afterLabel: `${rawWeight} кг`,
+            status: 'skipped',
+            skipReason: `Вес вне допустимого диапазона (0–${MAX_CALIBRATION_WEIGHT_KG} кг)`,
+            templateIndex,
+            exerciseIndex
+          });
+        } else if (
+          activeContextEx.equipment !== 'fixed-barbell' &&
+          activeContextEx.weightStep <= 0 &&
+          !activeContextEx.isCounterweight
+        ) {
+          items.push({
+            id: `${basePrefix}:weight`,
+            kind: 'weight',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Вес',
+            beforeLabel: `${activeContextEx.currentWeight} кг`,
+            afterLabel: `${rawWeight} кг`,
+            status: 'skipped',
+            skipReason: 'У упражнения без шага веса изменение веса отключено',
+            templateIndex,
+            exerciseIndex
+          });
+        } else {
+          const snapped = activeContextEx.equipment === 'fixed-barbell'
+            ? getClosestFixedBarbellWeight(rawWeight)
+            : roundToExerciseStep(rawWeight, activeContextEx.weightStep, activeContextEx.equipment);
+          const currentW = activeContextEx.currentWeight;
+          const delta = Math.abs(snapped - currentW);
+          const minStep = activeContextEx.equipment === 'fixed-barbell'
+            ? 2.5
+            : (activeContextEx.weightStep > 0 ? activeContextEx.weightStep : 1);
+
+          if (delta < minStep - 0.001) {
+            items.push({
+              id: `${basePrefix}:weight`,
+              kind: 'weight',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Вес',
+              beforeLabel: `${currentW} кг`,
+              afterLabel: `${snapped} кг`,
+              status: 'skipped',
+              skipReason: `Изменение меньше шага снаряда (${minStep} кг)`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else if (currentW > 0 && delta > currentW * AI_COACH_SAFETY_LIMITS.maxWeightDeltaPct + 0.001) {
+            const maxAllowedDelta = roundWeight(currentW * AI_COACH_SAFETY_LIMITS.maxWeightDeltaPct);
+            items.push({
+              id: `${basePrefix}:weight`,
+              kind: 'weight',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Вес',
+              beforeLabel: `${currentW} кг`,
+              afterLabel: `${snapped} кг`,
+              status: 'skipped',
+              skipReason: `Изменение превышает ±10% (макс. ±${maxAllowedDelta} кг от ${currentW} кг)`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else if (currentW === 0 && snapped > minStep + 0.001) {
+            items.push({
+              id: `${basePrefix}:weight`,
+              kind: 'weight',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Вес',
+              beforeLabel: `0 кг`,
+              afterLabel: `${snapped} кг`,
+              status: 'skipped',
+              skipReason: `С 0 кг допустим прирост максимум 1 шаг (${minStep} кг)`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else {
+            items.push({
+              id: `${basePrefix}:weight`,
+              kind: 'weight',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Вес',
+              beforeLabel: `${currentW} кг`,
+              afterLabel: `${snapped} кг`,
+              status: 'applicable',
+              templateIndex,
+              exerciseIndex,
+              nextWeightKg: snapped
+            });
+          }
+        }
+      }
+
+      // 3. Sets limit (1..6, integer)
+      if (patch.invalidSetsRaw !== undefined) {
+        patchProducedItem = true;
+        items.push({
+          id: `${basePrefix}:sets`,
+          kind: 'sets',
+          exerciseId: ex.id,
+          exerciseName: activeContextEx.name,
+          fieldLabel: 'Подходы',
+          beforeLabel: `${activeContextEx.targetSets}`,
+          afterLabel: String(patch.invalidSetsRaw),
+          status: 'skipped',
+          skipReason: 'Некорректное количество подходов (допустимо 1–6)',
+          templateIndex,
+          exerciseIndex
+        });
+      } else if (patch.suggestedSets !== undefined) {
+        patchProducedItem = true;
+        const sets = patch.suggestedSets;
+        if (
+          !Number.isInteger(sets) ||
+          sets < AI_COACH_SAFETY_LIMITS.minSets ||
+          sets > AI_COACH_SAFETY_LIMITS.maxSets
+        ) {
+          items.push({
+            id: `${basePrefix}:sets`,
+            kind: 'sets',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Подходы',
+            beforeLabel: `${activeContextEx.targetSets}`,
+            afterLabel: `${sets}`,
+            status: 'skipped',
+            skipReason: `Количество подходов должно быть от ${AI_COACH_SAFETY_LIMITS.minSets} до ${AI_COACH_SAFETY_LIMITS.maxSets}`,
+            templateIndex,
+            exerciseIndex
+          });
+        } else {
+          items.push({
+            id: `${basePrefix}:sets`,
+            kind: 'sets',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Подходы',
+            beforeLabel: `${activeContextEx.targetSets} подх.`,
+            afterLabel: `${sets} подх.`,
+            status: 'applicable',
+            templateIndex,
+            exerciseIndex,
+            nextSets: sets
+          });
+        }
+      }
+
+      // 4. Reps range limit (1..30)
+      if (patch.invalidRepRangeRaw !== undefined) {
+        patchProducedItem = true;
+        items.push({
+          id: `${basePrefix}:reps`,
+          kind: 'reps',
+          exerciseId: ex.id,
+          exerciseName: activeContextEx.name,
+          fieldLabel: 'Повторения',
+          beforeLabel: `${activeContextEx.minReps}–${activeContextEx.maxReps}`,
+          afterLabel: String(patch.invalidRepRangeRaw),
+          status: 'skipped',
+          skipReason: 'Некорректный формат повторений (ожидается диапазон 1–30)',
+          templateIndex,
+          exerciseIndex
+        });
+      } else if (patch.suggestedRepRange !== undefined) {
+        patchProducedItem = true;
+        if (activeContextEx.trackingMode === 'duration') {
+          items.push({
+            id: `${basePrefix}:reps`,
+            kind: 'reps',
+            exerciseId: ex.id,
+            exerciseName: activeContextEx.name,
+            fieldLabel: 'Повторения',
+            beforeLabel: 'На время',
+            afterLabel: patch.suggestedRepRange,
+            status: 'skipped',
+            skipReason: 'Повторения не применяются к упражнениям на время',
+            templateIndex,
+            exerciseIndex
+          });
+        } else {
+          const parsedRange = parseRawRepRange(patch.suggestedRepRange);
+          if (!parsedRange.validSyntax) {
+            items.push({
+              id: `${basePrefix}:reps`,
+              kind: 'reps',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Повторения',
+              beforeLabel: `${activeContextEx.minReps}–${activeContextEx.maxReps}`,
+              afterLabel: patch.suggestedRepRange,
+              status: 'skipped',
+              skipReason: 'Некорректный формат диапазона повторений',
+              templateIndex,
+              exerciseIndex
+            });
+          } else if (
+            parsedRange.minReps < AI_COACH_SAFETY_LIMITS.minReps ||
+            parsedRange.maxReps > AI_COACH_SAFETY_LIMITS.maxReps
+          ) {
+            items.push({
+              id: `${basePrefix}:reps`,
+              kind: 'reps',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Повторения',
+              beforeLabel: `${activeContextEx.minReps}–${activeContextEx.maxReps} повт.`,
+              afterLabel: `${parsedRange.minReps}–${parsedRange.maxReps} повт.`,
+              status: 'skipped',
+              skipReason: `Диапазон повторений должен быть от ${AI_COACH_SAFETY_LIMITS.minReps} до ${AI_COACH_SAFETY_LIMITS.maxReps}`,
+              templateIndex,
+              exerciseIndex
+            });
+          } else {
+            items.push({
+              id: `${basePrefix}:reps`,
+              kind: 'reps',
+              exerciseId: ex.id,
+              exerciseName: activeContextEx.name,
+              fieldLabel: 'Повторения',
+              beforeLabel: `${activeContextEx.minReps}–${activeContextEx.maxReps} повт.`,
+              afterLabel: `${parsedRange.minReps}–${parsedRange.maxReps} повт.`,
+              status: 'applicable',
+              templateIndex,
+              exerciseIndex,
+              nextMinReps: parsedRange.minReps,
+              nextMaxReps: parsedRange.maxReps
+            });
+          }
+        }
+      }
+
+      // 5. Coach note (writes ONLY coachNote, never overwrites manual user notes)
+      if (patch.comment !== undefined) {
+        patchProducedItem = true;
+        items.push({
+          id: `${basePrefix}:comment`,
+          kind: 'comment',
+          exerciseId: ex.id,
+          exerciseName: activeContextEx.name,
+          fieldLabel: 'Заметка ИИ',
+          beforeLabel: activeContextEx.coachNote || 'Нет заметки',
+          afterLabel: patch.comment,
+          status: 'applicable',
+          templateIndex,
+          exerciseIndex,
+          nextComment: patch.comment
+        });
+      }
+
+      if (!patchProducedItem) {
+        items.push({
+          id: `${basePrefix}:empty`,
+          kind: 'empty_patch',
+          exerciseId: ex.id,
+          exerciseName: ex.name,
+          fieldLabel: 'Рекомендация',
+          beforeLabel: 'Без изменений',
+          afterLabel: 'Пустые поля',
+          status: 'skipped',
+          skipReason: 'Нет непустых полей для изменения',
+          templateIndex,
+          exerciseIndex
+        });
+      }
+    });
+  });
+
+  // Unknown exercise IDs must be visible as skipped, never silently broken or crash
+  payload.exercises.forEach((patch, idx) => {
+    if (!matchedExerciseIds.has(patch.exerciseId)) {
+      const catEntry = lookupCatalogItem(patch.exerciseId);
+      items.push({
+        id: `unknown:${idx}:${patch.exerciseId}`,
+        kind: 'unknown_exercise',
+        exerciseId: patch.exerciseId,
+        exerciseName: catEntry?.name || patch.exerciseId,
+        fieldLabel: 'Упражнение',
+        beforeLabel: 'Отсутствует в программе',
+        afterLabel: 'Пропущено',
+        status: 'skipped',
+        skipReason: catEntry
+          ? 'Упражнения нет в текущих шаблонах программы'
+          : `Неизвестный идентификатор «${patch.exerciseId}»`
+      });
+    }
+  });
+
+  if (payload.deloadAction) {
+    if (program) {
+      items.push({
+        id: 'program:deload',
+        kind: 'deload',
+        exerciseName: 'Разгрузка',
+        fieldLabel: 'Разгрузка',
+        beforeLabel: currentDeloadLabel(program),
+        afterLabel: DELOAD_ACTION_LABELS[payload.deloadAction],
+        status: 'applicable',
+        deloadAction: payload.deloadAction
+      });
+    } else {
+      items.push({
+        id: 'program:deload',
+        kind: 'deload',
+        exerciseName: 'Разгрузка',
+        fieldLabel: 'Разгрузка',
+        beforeLabel: 'Нет программы',
+        afterLabel: DELOAD_ACTION_LABELS[payload.deloadAction],
+        status: 'skipped',
+        skipReason: 'Активная программа не выбрана'
+      });
+    }
+  }
+
+  if (payload.programNote) {
+    if (program) {
+      items.push({
+        id: 'program:note',
+        kind: 'program_note',
+        exerciseName: 'Программа (заметка ИИ)',
+        fieldLabel: 'Заметка программы',
+        beforeLabel: program.coachSummaryNote || 'Нет заметки',
+        afterLabel: payload.programNote,
+        status: 'applicable',
+        programNote: payload.programNote
+      });
+    } else {
+      items.push({
+        id: 'program:note',
+        kind: 'program_note',
+        exerciseName: 'Программа (заметка ИИ)',
+        fieldLabel: 'Заметка программы',
+        beforeLabel: 'Нет программы',
+        afterLabel: payload.programNote,
+        status: 'skipped',
+        skipReason: 'Активная программа не выбрана'
+      });
+    }
+  }
+
+  const applicableCount = items.filter(i => i.status === 'applicable').length;
+  const skippedCount = items.length - applicableCount;
+
+  return {
+    payload,
+    items,
+    applicableCount,
+    skippedCount
   };
 }
 
@@ -164,11 +891,25 @@ export function applyAiCoachRecommendations(
   templates: WorkoutTemplate[],
   program: ActiveProgram | null,
   payload: AiCoachPayload,
-  options: { currentCycleBlock?: number } = {}
+  options: { currentCycleBlock?: number; gymProfile?: GymProfile; selectedIds?: Set<string> } = {}
 ): AiCoachApplyResult {
-  const patchById = new Map<string, AiCoachExercisePatch>();
-  for (const item of payload.exercises) {
-    patchById.set(item.exerciseId, item);
+  const preview = buildAiCoachPreview(templates, program, payload, {
+    gymProfile: options.gymProfile,
+    currentCycleBlock: options.currentCycleBlock
+  });
+
+  const isSelected = (item: AiCoachChangeItem) =>
+    item.status === 'applicable' && (!options.selectedIds || options.selectedIds.has(item.id));
+
+  const selectedItems = preview.items.filter(isSelected);
+  const bySlot = new Map<string, AiCoachChangeItem[]>();
+  for (const item of selectedItems) {
+    if (item.templateIndex !== undefined && item.exerciseIndex !== undefined) {
+      const key = `${item.templateIndex}:${item.exerciseIndex}`;
+      const list = bySlot.get(key) ?? [];
+      list.push(item);
+      bySlot.set(key, list);
+    }
   }
 
   let commentsCount = 0;
@@ -177,47 +918,52 @@ export function applyAiCoachRecommendations(
   let repOrSetUpdatesCount = 0;
   const summaryLines: string[] = [];
 
-  const nextTemplates = templates.map(template => ({
+  const nextTemplates = templates.map((template, tIdx) => ({
     ...template,
-    exercises: template.exercises.map(ex => {
-      const patch = patchById.get(ex.id);
-      if (!patch) return ex;
+    exercises: template.exercises.map((ex, eIdx) => {
+      const slotItems = bySlot.get(`${tIdx}:${eIdx}`);
+      if (!slotItems || slotItems.length === 0) return ex;
 
+      // Preserve existing object fields including manual user `notes` and `history`
       let updated: Exercise = { ...ex };
 
-      if (patch.replaceWithExerciseId && patch.replaceWithExerciseId !== ex.id && EXERCISE_CATALOG[patch.replaceWithExerciseId]) {
-        updated = buildReplacedExercise(patch.replaceWithExerciseId, updated);
+      const swapItem = slotItems.find(i => i.kind === 'swap' && i.replaceWithExerciseId);
+      if (swapItem?.replaceWithExerciseId) {
+        const prevName = updated.name;
+        updated = buildReplacedExercise(swapItem.replaceWithExerciseId, updated);
         swappedCount += 1;
-        summaryLines.push(`Замена: ${ex.name} → ${updated.name}`);
+        summaryLines.push(`Замена: ${prevName} → ${updated.name}`);
       }
 
-      if (patch.comment) {
-        updated.coachNote = patch.comment;
+      const commentItem = slotItems.find(i => i.kind === 'comment' && i.nextComment);
+      if (commentItem?.nextComment) {
+        updated.coachNote = commentItem.nextComment;
         commentsCount += 1;
       }
 
-      if (patch.suggestedSets != null) {
-        updated.targetSets = patch.suggestedSets;
+      const setsItem = slotItems.find(i => i.kind === 'sets' && i.nextSets !== undefined);
+      if (setsItem?.nextSets !== undefined) {
+        updated.targetSets = setsItem.nextSets;
         repOrSetUpdatesCount += 1;
       }
 
-      const parsedRange = parseRepRange(patch.suggestedRepRange);
-      if (parsedRange && updated.trackingMode !== 'duration') {
-        updated.minReps = parsedRange.minReps;
-        updated.maxReps = parsedRange.maxReps;
+      const repsItem = slotItems.find(
+        i => i.kind === 'reps' && i.nextMinReps !== undefined && i.nextMaxReps !== undefined
+      );
+      if (repsItem && updated.trackingMode !== 'duration') {
+        updated.minReps = repsItem.nextMinReps!;
+        updated.maxReps = repsItem.nextMaxReps!;
         repOrSetUpdatesCount += 1;
       }
 
-      if (patch.suggestedWeightKg != null && updated.trackingMode !== 'duration' && updated.category !== 'Cardio') {
-        if (updated.equipment === 'fixed-barbell') {
-          updated.currentWeight = getClosestFixedBarbellWeight(patch.suggestedWeightKg);
-        } else if (updated.weightStep > 0 || updated.isCounterweight) {
-          updated.currentWeight = roundToExerciseStep(patch.suggestedWeightKg, updated.weightStep, updated.equipment);
-        }
+      const weightItem = slotItems.find(i => i.kind === 'weight' && i.nextWeightKg !== undefined);
+      if (weightItem?.nextWeightKg !== undefined && updated.trackingMode !== 'duration' && updated.category !== 'Cardio') {
+        updated.currentWeight = weightItem.nextWeightKg;
+        updated.manualWeightUpdatedAt = Date.now();
         updated.heavyWeight = undefined;
         updated.lightWeight = undefined;
         weightUpdatesCount += 1;
-        summaryLines.push(`Вес ${updated.name}: ${updated.currentWeight} кг`);
+        summaryLines.push(`Вес ${updated.name}: ${ex.currentWeight} → ${updated.currentWeight} кг`);
       }
 
       return updated;
@@ -227,19 +973,21 @@ export function applyAiCoachRecommendations(
   let nextProgram = program ? { ...program } : null;
   let deloadUpdated = false;
   if (nextProgram) {
-    if (payload.deloadAction === 'force' || payload.deloadAction === 'skip') {
-      nextProgram.deloadOverride = payload.deloadAction;
+    const deloadItem = selectedItems.find(i => i.kind === 'deload' && i.deloadAction);
+    if (deloadItem?.deloadAction === 'force' || deloadItem?.deloadAction === 'skip') {
+      nextProgram.deloadOverride = deloadItem.deloadAction;
       nextProgram.deloadOverrideBlock = options.currentCycleBlock ?? 1;
       deloadUpdated = true;
-      summaryLines.push(payload.deloadAction === 'force' ? 'Включена неделя разгрузки' : 'Плановая разгрузка перенесена');
-    } else if (payload.deloadAction === 'auto') {
+      summaryLines.push(deloadItem.deloadAction === 'force' ? 'Включена неделя разгрузки' : 'Плановая разгрузка перенесена');
+    } else if (deloadItem?.deloadAction === 'auto') {
       nextProgram.deloadOverride = undefined;
       nextProgram.deloadOverrideBlock = undefined;
       deloadUpdated = true;
     }
 
-    if (payload.programNote) {
-      nextProgram.coachSummaryNote = payload.programNote;
+    const noteItem = selectedItems.find(i => i.kind === 'program_note' && i.programNote);
+    if (noteItem?.programNote) {
+      nextProgram.coachSummaryNote = noteItem.programNote;
     }
   }
 
@@ -251,8 +999,84 @@ export function applyAiCoachRecommendations(
     swappedCount,
     repOrSetUpdatesCount,
     deloadUpdated,
+    appliedCount: selectedItems.length,
+    skippedCount: preview.skippedCount,
     summaryLines
   };
+}
+
+function getSafeStorage(explicit?: Pick<Storage, 'getItem' | 'setItem'>): Pick<Storage, 'getItem' | 'setItem'> | null {
+  if (explicit) return explicit;
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function getAiCoachBackups(
+  storage?: Pick<Storage, 'getItem' | 'setItem'>
+): AiCoachBackupSnapshot[] {
+  const store = getSafeStorage(storage);
+  if (!store) return [];
+  try {
+    const raw = store.getItem(AI_COACH_BACKUPS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is AiCoachBackupSnapshot =>
+        Boolean(item && typeof item === 'object' && typeof item.id === 'string' && Array.isArray(item.templates))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveAiCoachBackup(
+  snapshot: Omit<AiCoachBackupSnapshot, 'id' | 'createdAt'>,
+  storage?: Pick<Storage, 'getItem' | 'setItem'>
+): AiCoachBackupSnapshot[] {
+  const store = getSafeStorage(storage);
+  const existing = getAiCoachBackups(store ?? undefined);
+  const cloned: AiCoachBackupSnapshot = JSON.parse(
+    JSON.stringify({
+      id: `ai-backup-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date().toISOString(),
+      ...snapshot
+    })
+  );
+  const updated = [cloned, ...existing].slice(0, MAX_AI_COACH_BACKUPS);
+  if (store) {
+    try {
+      store.setItem(AI_COACH_BACKUPS_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Storage quota errors should never crash apply flow
+    }
+  }
+  return updated;
+}
+
+export function popLatestAiCoachBackup(
+  storage?: Pick<Storage, 'getItem' | 'setItem'>
+): { restored: AiCoachBackupSnapshot | null; remaining: AiCoachBackupSnapshot[] } {
+  const store = getSafeStorage(storage);
+  const existing = getAiCoachBackups(store ?? undefined);
+  if (existing.length === 0) {
+    return { restored: null, remaining: [] };
+  }
+  const [latest, ...remaining] = existing;
+  if (store) {
+    try {
+      store.setItem(AI_COACH_BACKUPS_STORAGE_KEY, JSON.stringify(remaining));
+    } catch {
+      // Ignore write error
+    }
+  }
+  return { restored: latest, remaining };
 }
 
 export interface SharedProgramBundle {
@@ -346,7 +1170,7 @@ export function importProgramOnlyJson(
       weekVariant: 'all' as const,
       scheduledDays: Array.isArray(t.scheduledDays) ? t.scheduledDays : undefined,
       exercises: (Array.isArray(t.exercises) ? t.exercises : []).map((rawEx: any): Exercise => {
-        const cat = EXERCISE_CATALOG[rawEx.id];
+        const cat = lookupCatalogItem(rawEx.id);
         const prev = existingById.get(rawEx.id);
         return {
           id: String(rawEx.id || `ex-${Date.now()}`),
@@ -363,6 +1187,7 @@ export function importProgramOnlyJson(
           weightStep: cat?.weightStep ?? prev?.weightStep ?? 2.5,
           currentWeight: prev?.history?.length ? prev.currentWeight : (Number(rawEx.currentWeight) || cat?.defaultWeight || 20),
           estimated1RM: prev?.estimated1RM,
+          manualWeightUpdatedAt: prev?.manualWeightUpdatedAt,
           heavyWeight: prev?.heavyWeight,
           lightWeight: prev?.lightWeight,
           restSeconds: Math.max(15, Math.min(600, Number(rawEx.restSeconds) || cat?.restSeconds || 90)),

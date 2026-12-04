@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateInSessionSetAdjustment,
+  findLastUncompletedWorkingSetIndex,
   getSetCountRecommendation
 } from '../src/services/inSessionAdjust';
 import type { ActiveExerciseSession } from '../src/types';
@@ -78,7 +79,7 @@ describe('in-session set weight adjustment', () => {
     expect(resUnder.updatedSets[1].weight).toBe(57.5);
   });
 
-  it('respects fixed-barbell discrete weights', () => {
+  it('keeps the fixed-barbell load when 5% rounds below one step', () => {
     const ex = createMockExercise({
       equipment: 'fixed-barbell',
       weightStep: 5,
@@ -90,8 +91,17 @@ describe('in-session set weight adjustment', () => {
     });
 
     const res = calculateInSessionSetAdjustment(ex, 0, 6, 10);
-    expect(res.deltaWeight).toBe(5);
-    expect(res.updatedSets[1].weight).toBe(25);
+    expect(res.deltaWeight).toBe(0);
+    expect(res.updatedSets[1].weight).toBe(20);
+  });
+
+  it('adjusts only future unfinished working sets', () => {
+    const ex = createMockExercise();
+    const [first, second, third] = ex.sets;
+    ex.sets = [first, { ...second, type: 'warmup' }, { ...third, completed: true }, { ...third, id: '4' }];
+    const result = calculateInSessionSetAdjustment(ex, 0, 6, 10);
+    expect(result.updatedSets.slice(0, 3)).toEqual(ex.sets.slice(0, 3));
+    expect(result.updatedSets[3].weight).toBe(62.5);
   });
 
   it('does not touch sets marked with manualWeight: true', () => {
@@ -128,6 +138,13 @@ describe('in-session set weight adjustment', () => {
 });
 
 describe('set count recommendations', () => {
+  it('selects the final incomplete working set even with completed sets and warmups after it', () => {
+    const ex = createMockExercise();
+    const [first, second, third] = ex.sets;
+    expect(findLastUncompletedWorkingSetIndex([first, second, { ...third, completed: true }, { ...third, isWarmup: true }])).toBe(1);
+    expect(findLastUncompletedWorkingSetIndex([{ ...first, completed: true }, { ...second, type: 'warmup' }])).toBe(-1);
+  });
+
   it('recommends N-1 sets after early failure (RPE 10 or reps below min)', () => {
     const ex = createMockExercise({
       targetSets: 3,

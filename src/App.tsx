@@ -1,12 +1,15 @@
-import React, { Suspense, lazy, useCallback, useRef } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { HomeView } from './components/HomeView';
-import { ActiveWorkoutView } from './components/ActiveWorkoutView';
 import { Navigation } from './components/Navigation';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { useWorkoutSession } from './hooks/useWorkoutSession';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { storageService } from './services/storageService';
 import { soundService } from './services/audioService';
+
+const ActiveWorkoutView = lazy(() =>
+  import('./components/ActiveWorkoutView').then(m => ({ default: m.ActiveWorkoutView }))
+);
 
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView').then(m => ({ default: m.AnalyticsView }))
@@ -25,7 +28,24 @@ export const App: React.FC = () => {
   if (import.meta.env.DEV && typeof window !== 'undefined' && window.location.search.includes('trigger_error=1')) {
     throw new Error('QA trigger error');
   }
-  const { needRefresh: [needRefresh, setNeedRefresh], updateServiceWorker } = useRegisterSW();
+  const swIntervalRef = useRef<number | null>(null);
+  const { needRefresh: [needRefresh, setNeedRefresh], updateServiceWorker } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      if (swIntervalRef.current !== null) window.clearInterval(swIntervalRef.current);
+      swIntervalRef.current = window.setInterval(() => {
+        registration.update().catch(() => undefined);
+      }, 60 * 60 * 1000);
+    }
+  });
+
+  useEffect(() => {
+    return () => {
+      if (swIntervalRef.current !== null) {
+        window.clearInterval(swIntervalRef.current);
+      }
+    };
+  }, []);
   const [programSetupOpen, setProgramSetupOpen] = React.useState(false);
   const [restResumeNonce, setRestResumeNonce] = React.useState(0);
   const focusResumeRef = useRef<(() => void) | null>(null);
@@ -60,7 +80,10 @@ export const App: React.FC = () => {
     startCalibrationWorkout,
     applyQuickCalibration,
     setDeloadOverride,
+    previewAiCoachText,
     applyAiCoachText,
+    undoLastAiCoachApply,
+    aiCoachBackupCount,
     importSharedProgram,
     confirmPermanentSwap,
     dismissPermanentSwap,
@@ -107,39 +130,42 @@ export const App: React.FC = () => {
         <div className="px-4 pt-3 max-w-lg mx-auto w-full">
           <div className="rounded border-2 border-accent bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-3 text-sm">
             <span>Доступно обновление приложения</span>
-            <button type="button" onClick={() => updateServiceWorker(true)} className="shrink-0 min-h-[44px] px-3 btn-accent text-xs font-bold">Обновить</button>
+            <button type="button" onClick={() => { updateServiceWorker(true).catch(() => undefined); }} className="shrink-0 min-h-[44px] px-3 btn-accent text-xs font-bold">Обновить</button>
             <button type="button" onClick={() => setNeedRefresh(false)} className="min-h-[44px] px-2 text-muted text-xs">Позже</button>
           </div>
         </div>
       )}
       <PWAInstallBanner />
 
-      <div className="flex-1">
+      <main className="flex-1">
         {isViewActiveWorkout && activeWorkout ? (
           <>
           {finishError && <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded border-2 border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 shadow-[var(--shadow-hard-md)]">
             <button type="button" onClick={dismissFinishError} aria-label="Закрыть ошибку" className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded text-xl text-[var(--danger-text)]">×</button>
             <p className="pr-11 text-sm font-semibold text-[var(--danger-text)]">Не удалось сохранить тренировку. Она останется открытой и сохранённой на этом устройстве.</p>
-            <button type="button" onClick={() => { const blob = new Blob([storageService.exportBackupJson()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }} className="mt-3 min-h-[48px] rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 text-sm font-bold text-forge-text">Скачать резервную копию JSON</button>
+            <button type="button" onClick={() => { const blob = new Blob([storageService.exportBackupJson()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(link); link.click(); document.body.removeChild(link); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }} className="mt-3 min-h-[48px] rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 text-sm font-bold text-forge-text">Скачать резервную копию JSON</button>
           </div>}
-          <ActiveWorkoutView
-            workoutName={activeWorkout.templateName}
-            templateId={activeWorkout.templateId}
-            readiness={activeWorkout.readiness}
-            dayType={activeWorkout.dayType}
-            workoutMode={activeWorkout.workoutMode}
-            cycleWeek={activeWorkout.cycleWeek}
-            cyclePhase={activeWorkout.cyclePhase}
-            startTime={activeWorkout.startTime}
-            exercises={activeWorkout.exercises}
-            settings={settings}
-            restResumeNonce={restResumeNonce}
-            onRegisterFocusResume={registerFocusResume}
-            onUpdateExercises={updateActiveExercises}
-            onFinishWorkout={finishWorkout}
-            onCancelWorkout={cancelWorkout}
-            onTriggerRestTimer={triggerRestTimer}
-          />
+          <Suspense fallback={<div className="min-h-screen bg-app-atmosphere" />}>
+            <ActiveWorkoutView
+              workoutName={activeWorkout.templateName}
+              templateId={activeWorkout.templateId}
+              readiness={activeWorkout.readiness}
+              dayType={activeWorkout.dayType}
+              workoutMode={activeWorkout.workoutMode}
+              cycleWeek={activeWorkout.cycleWeek}
+              cyclePhase={activeWorkout.cyclePhase}
+              startTime={activeWorkout.startTime}
+              exercises={activeWorkout.exercises}
+              settings={settings}
+              isRestTimerOpen={isRestTimerOpen}
+              restResumeNonce={restResumeNonce}
+              onRegisterFocusResume={registerFocusResume}
+              onUpdateExercises={updateActiveExercises}
+              onFinishWorkout={finishWorkout}
+              onCancelWorkout={cancelWorkout}
+              onTriggerRestTimer={triggerRestTimer}
+            />
+          </Suspense>
           </>
         ) : (
           <>
@@ -156,16 +182,28 @@ export const App: React.FC = () => {
                 onStartCalibration={startCalibrationWorkout}
                 onApplyQuickCalibration={applyQuickCalibration}
                 onSetDeloadOverride={setDeloadOverride}
+                onPreviewAiCoach={previewAiCoachText}
                 onApplyAiCoach={applyAiCoachText}
+                onUndoAiCoach={undoLastAiCoachApply}
+                aiCoachBackupCount={aiCoachBackupCount}
                 onConfirmPermanentSwap={confirmPermanentSwap}
                 onDismissPermanentSwap={dismissPermanentSwap}
                 onSetupVisibilityChange={setProgramSetupOpen}
+                hasActiveWorkout={!!activeWorkout}
               />
             )}
 
             {activeTab === 'analytics' && (
               <Suspense fallback={<div className="p-8 text-center text-muted text-sm">Загрузка…</div>}>
-                <AnalyticsView history={history} templates={templates} onDataReload={loadData} onApplyAiCoach={applyAiCoachText} />
+                <AnalyticsView
+                  history={history}
+                  templates={templates}
+                  onDataReload={loadData}
+                  onPreviewAiCoach={previewAiCoachText}
+                  onApplyAiCoach={applyAiCoachText}
+                  onUndoAiCoach={undoLastAiCoachApply}
+                  aiCoachBackupCount={aiCoachBackupCount}
+                />
               </Suspense>
             )}
 
@@ -180,7 +218,7 @@ export const App: React.FC = () => {
             )}
           </>
         )}
-      </div>
+      </main>
 
       <Suspense fallback={null}>
         <RestTimer

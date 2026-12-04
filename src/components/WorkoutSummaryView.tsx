@@ -122,69 +122,76 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
     if (ok) soundService.haptic('button');
   };
 
+  const cardioMinutes = Math.round((workout.totalCardioSeconds || 0) / 60);
+
   return (
-    <div className="min-h-screen bg-forge-base text-forge-text pb-[calc(2rem+env(safe-area-inset-bottom))] animate-fade-in">
+    <div className="min-h-screen bg-forge-base text-forge-text pb-[calc(6rem+env(safe-area-inset-bottom))] animate-fade-in">
       <div className="max-w-lg mx-auto px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
-        <div className="text-center space-y-2 pt-4">
+        <div className="text-center space-y-2 pt-3">
           <div className={cn(
-            'inline-flex items-center justify-center w-16 h-16 rounded border-2',
+            'inline-flex items-center justify-center w-14 h-14 surface-card border-2',
             isCalibration
               ? 'bg-[var(--calibration-bg)] border-[var(--calibration-border)]'
               : 'bg-[var(--accent-surface)] border-accent'
           )}>
             {isCalibration
-              ? <Target className="w-8 h-8 text-[var(--calibration-text)]" strokeWidth={1.75} />
-              : <Award className="w-8 h-8 text-accent" strokeWidth={1.75} />}
+              ? <Target className="w-7 h-7 text-[var(--calibration-text)]" strokeWidth={1.75} aria-hidden="true" />
+              : <Award className="w-7 h-7 text-accent" strokeWidth={1.75} aria-hidden="true" />}
           </div>
-          <p className={cn('text-xs font-bold uppercase tracking-[0.18em]', isCalibration ? 'text-[var(--calibration-text)]' : 'text-accent')}>
-            {isCalibration ? 'Калибровка завершена' : 'Готово'}
+          <p className={cn('forge-eyebrow justify-center', isCalibration && 'text-[var(--calibration-text)]')}>
+            {isCalibration ? 'Калибровка завершена' : 'IronForge · отчёт'}
           </p>
-          <h1 className="font-display text-3xl font-bold uppercase text-forge-text">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase text-forge-text">
             {isCalibration ? 'Веса программы настроены' : 'Тренировка завершена'}
           </h1>
           <div className="flex items-center justify-center gap-2 flex-wrap">
-            <p className="text-sm text-muted">{workout.templateName}</p>
+            <p className="text-sm text-forge-secondary">{workout.templateName}</p>
             {workout.dayType && <DayTypeBadge dayType={workout.dayType} />}
           </div>
         </div>
 
         {isCalibration && (
-          <div className="surface-panel p-3.5 border-[var(--calibration-border)] bg-[var(--calibration-bg)] text-xs text-[var(--calibration-text)] leading-relaxed">
+          <div className="surface-panel rail-calibration p-3.5 border-[var(--calibration-border)] bg-[var(--calibration-bg)] text-xs text-[var(--calibration-text)] leading-relaxed">
             Стартовые веса пересчитаны по вашим рабочим показателям (с учётом RPE). Сама калибровка не меняет очередь дней и не портит историю прогрессии.
           </div>
         )}
 
-        {workout.cycleWeek && <p className="text-center text-xs text-muted tabular-nums">Месячный цикл · неделя {workout.cycleWeek} из 4</p>}
+        {workout.cycleWeek && <p className="text-center text-xs font-mono text-muted tabular-nums">Месячный цикл · неделя {workout.cycleWeek} из 4</p>}
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Stat icon={<Clock className="w-4 h-4" strokeWidth={1.75} />} label="Время" value={`${workout.durationMinutes}`} unit="мин" />
-          <Stat icon={<Dumbbell className="w-4 h-4" strokeWidth={1.75} />} label="Объём" value={`${workout.totalVolumeKg}`} unit="кг" />
-          <Stat icon={<Zap className="w-4 h-4" strokeWidth={1.75} />} label="Сеты" value={`${workout.totalSets}`} unit="" />
-          <Stat icon={<Activity className="w-4 h-4" strokeWidth={1.75} />} label="Кардио" value={`${Math.round((workout.totalCardioSeconds || 0) / 60)}`} unit="мин" />
+        <div className={cn('grid gap-2', cardioMinutes > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
+          <Stat icon={<Clock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />} label="Время" value={`${workout.durationMinutes}`} unit="мин" />
+          <Stat icon={<Dumbbell className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />} label="Объём" value={`${workout.totalVolumeKg}`} unit="кг" />
+          <Stat icon={<Zap className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />} label="Сеты" value={`${workout.totalSets}`} unit="" />
+          {cardioMinutes > 0 && (
+            <Stat icon={<Activity className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />} label="Кардио" value={`${cardioMinutes}`} unit="мин" />
+          )}
         </div>
 
         {volumeDelta != null && (
           <div className={cn(
-            'surface-panel p-3.5 flex items-center gap-3',
-            volumeDelta >= 0 ? 'border-accent' : 'border-[var(--warning-border)]'
+            'p-4 flex items-center justify-between gap-3',
+            volumeDelta >= 0 ? 'surface-hero' : 'surface-panel rail-warning'
           )}>
-            <TrendingUp strokeWidth={1.75} className={cn('w-5 h-5', volumeDelta >= 0 ? 'text-accent' : 'text-[var(--warning-text)]')} />
-            <div>
-              <p className="text-sm font-bold text-forge-text tabular-nums">
-                Объём {volumeDelta >= 0 ? '+' : ''}{volumeDelta}% к прошлой
-              </p>
-              <p className="text-xs text-muted">Сравнение с предыдущей сессией этой программы</p>
+            <div className="flex items-center gap-3 min-w-0">
+              <TrendingUp strokeWidth={1.75} className={cn('w-5 h-5 shrink-0', volumeDelta >= 0 ? 'text-accent' : 'text-[var(--warning-text)]')} aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-forge-text">Динамика объёма</p>
+                <p className="text-xs text-muted">К прошлой сессии этой программы</p>
+              </div>
             </div>
+            <span className={cn('font-mono text-xl font-black tabular-nums shrink-0', volumeDelta >= 0 ? 'text-accent' : 'text-[var(--warning-text)]')}>
+              {volumeDelta >= 0 ? '+' : ''}{volumeDelta}%
+            </span>
           </div>
         )}
 
         {repPrs.length > 0 && (
           <div className="space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-accent px-1">Рекорды повторений (Rep PR)</h2>
+            <h2 className="forge-section-label text-accent px-1">Рекорды повторений (Rep PR)</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {repPrs.map(rpr => (
-                <div key={rpr.exerciseId} className="surface-panel p-3 border-2 border-accent bg-[var(--accent-surface)]">
-                  <p className="text-xs font-bold text-forge-text truncate">{rpr.name}</p>
+                <div key={rpr.exerciseId} className="surface-card rail-accent p-3 border-2 border-accent bg-[var(--accent-surface)]">
+                  <p className="text-xs font-bold text-forge-text">{rpr.name}</p>
                   <p className="font-mono font-bold text-accent mt-0.5 tabular-nums">
                     {rpr.weight} кг × {rpr.reps}
                     <span className="text-xs font-normal text-forge-text ml-1.5">
@@ -197,38 +204,40 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
           </div>
         )}
 
-        {!isCalibration && (
+        {!isCalibration && workout.exercises.length > 0 && (
           <div className="space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted px-1">Прогрессия</h2>
-            {workout.exercises.map(ex => (
-              <div key={ex.exerciseId} className="surface-panel p-3.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm text-forge-text truncate">{ex.name}</p>
-                  <p className="text-xs text-muted truncate">{ex.progression.suggestedAction}</p>
+            <h2 className="forge-section-label px-1">Прогрессия</h2>
+            <div className="surface-panel divide-y divide-[var(--border-subtle)]">
+              {workout.exercises.map(ex => (
+                <div key={ex.exerciseId} className="p-3.5 flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-sm text-forge-text">{ex.name}</p>
+                    <p className="text-xs text-forge-secondary mt-0.5 leading-snug">{ex.progression.suggestedAction}</p>
+                  </div>
+                  <span className="shrink-0 text-xs font-mono font-bold px-2 py-1 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-accent">
+                    {cleanBadgeText(ex.progression.badgeText)}
+                  </span>
                 </div>
-                <span className="shrink-0 text-xs font-bold px-2 py-1 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-accent">
-                  {cleanBadgeText(ex.progression.badgeText)}
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
 
         {prs.length > 0 && (
           <div className="space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-muted px-1">
+            <h2 className="forge-section-label px-1">
               {isCalibration ? 'Зафиксированные показатели (e1RM)' : 'Лучшие подходы (e1RM)'}
             </h2>
             <div className="grid grid-cols-2 gap-2">
               {prs.map(pr => (
-                <div key={pr.name} className={cn('surface-panel p-3', pr.isE1rmPr && 'border-2 border-accent')}>
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="text-xs text-muted truncate">{pr.name}</p>
+                <div key={pr.name} className={cn('p-3', pr.isE1rmPr ? 'surface-card rail-accent border-accent' : 'surface-panel')}>
+                  <div className="flex items-start justify-between gap-1">
+                    <p className="text-xs text-forge-secondary leading-snug">{pr.name}</p>
                     {pr.isE1rmPr && (
-                      <span className="text-xs font-bold text-accent shrink-0">PR</span>
+                      <span className="text-[11px] font-mono font-bold text-accent shrink-0">PR</span>
                     )}
                   </div>
-                  <p className="font-mono font-bold text-lg text-accent tabular-nums">
+                  <p className="font-mono font-bold text-lg text-accent tabular-nums mt-1">
                     {pr.weight}×{pr.reps}
                   </p>
                   <p className="text-xs text-muted font-mono tabular-nums">≈ {pr.est1RM} кг 1RM</p>
@@ -237,19 +246,21 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
             </div>
           </div>
         )}
+      </div>
 
-        <div className="flex gap-2 pt-2">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--border-strong)] bg-forge-base px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-lg mx-auto flex gap-2">
           <button
             type="button"
             onClick={handleShare}
-            className="flex-1 py-3.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] font-bold text-sm flex items-center justify-center gap-2 min-h-[52px] text-forge-text"
+            className="flex-1 py-3 btn-secondary text-sm flex items-center justify-center gap-2 min-h-[52px]"
           >
-            <Share2 className="w-4 h-4" strokeWidth={1.75} /> Поделиться
+            <Share2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Поделиться
           </button>
           <button
             type="button"
             onClick={onDone}
-            className="flex-[1.4] py-3.5 btn-accent font-bold text-sm min-h-[52px]"
+            className="flex-[1.4] py-3 btn-accent font-bold text-sm min-h-[52px]"
           >
             К аналитике
           </button>
@@ -271,10 +282,12 @@ function Stat({
   unit: string;
 }) {
   return (
-    <div className="surface-panel p-3 flex flex-col gap-1">
-      <span className="text-accent">{icon}</span>
-      <span className="text-xs font-bold uppercase tracking-wider text-muted">{label}</span>
-      <span className="font-mono font-black text-2xl text-forge-text tabular-nums">
+    <div className="surface-card p-3 flex flex-col justify-between gap-1.5">
+      <div className="flex items-center justify-between gap-1">
+        <span className="forge-section-label">{label}</span>
+        <span className="text-accent shrink-0">{icon}</span>
+      </div>
+      <span className="font-mono font-black text-2xl text-forge-text tabular-nums leading-none">
         {value}
         {unit && <span className="text-xs font-semibold text-muted ml-0.5">{unit}</span>}
       </span>

@@ -4,6 +4,7 @@ import type { Exercise, EquipmentType, MuscleCategory } from '../types/index.ts'
 import { EXERCISE_CATALOG, CatalogExerciseItem } from '../data/exerciseCatalog';
 import { storageService } from '../services/storageService';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { getDefaultWeightStep } from '../utils/equipmentMap';
 
 interface ExerciseSwapModalProps {
   currentExercise: {
@@ -172,7 +173,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
       defaultSets: 3,
       minReps: customMinReps,
       maxReps: customMaxReps,
-      weightStep: customEquipment === 'dumbbell' ? 2 : customEquipment === 'barbell' ? 2.5 : 2.5,
+      weightStep: getDefaultWeightStep(customEquipment, storageService.getSettings().dumbbellStepKg),
       defaultWeight: customWeight,
       restSeconds: 90,
       alternatives: Object.values(EXERCISE_CATALOG).filter(x => x.category === customCategory).slice(0, 4).map(x => x.id),
@@ -235,16 +236,18 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
           {/* Search bar & Custom Exercise Trigger */}
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-3 text-muted" strokeWidth={1.75} />
+              <Search className="w-4 h-4 absolute left-3 top-3.5 text-muted" strokeWidth={1.75} aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Поиск упражнения по названию"
                 placeholder="Поиск по названию (жим, тяга, штанга, грудь)..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded pl-9 pr-4 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
+                className="w-full min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded pl-9 pr-4 py-2 text-base text-forge-text focus:border-accent"
               />
             </div>
             <button
+              type="button"
               onClick={() => setIsCreatingCustom(!isCreatingCustom)}
               className={`min-h-[44px] px-3 py-2 rounded text-xs font-bold flex items-center gap-1.5 shrink-0 border ${
                 isCreatingCustom
@@ -252,17 +255,19 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   : 'bg-[var(--accent-surface)] text-accent border-accent'
               }`}
             >
-              <Plus className="w-4 h-4" strokeWidth={1.75} />
+              <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{isCreatingCustom ? 'К списку' : '+ Свое'}</span>
             </button>
           </div>
 
           {/* Muscle Category Tabs */}
           {!isCreatingCustom && (
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-[var(--border-subtle)] pt-2">
+            <div role="group" aria-label="Фильтр по группе мышц" className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-[var(--border-subtle)] pt-2">
               {CATEGORY_TABS.map(tab => (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-pressed={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`min-h-[44px] px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap flex items-center gap-1.5 border ${
                     activeTab === tab.id
@@ -270,7 +275,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                       : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)]'
                   }`}
                 >
-                  {tab.id === 'recommended' && <Star className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />}
+                  {tab.id === 'recommended' && <Star className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />}
                   <span>{tab.label}</span>
                 </button>
               ))}
@@ -279,10 +284,12 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
 
           {/* Equipment Filter Pills */}
           {!isCreatingCustom && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            <div role="group" aria-label="Фильтр по оборудованию" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
               {EQUIPMENT_TABS.map(tab => (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-pressed={selectedEquipment === tab.id}
                   onClick={() => setSelectedEquipment(tab.id)}
                   className={`min-h-[44px] px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap flex items-center gap-1.5 border ${
                     selectedEquipment === tab.id
@@ -304,33 +311,35 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
             /* Custom Exercise Creation Form */
             <form onSubmit={handleSaveCustomExercise} className="bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded p-4 space-y-3 animate-fade-in text-xs sm:text-sm">
               <div className="flex items-center gap-2 text-accent font-bold border-b border-[var(--border-subtle)] pb-2">
-                <Sparkles className="w-4 h-4" strokeWidth={1.75} />
+                <Sparkles className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Добавление собственного упражнения</span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-muted mb-1">
+                <label htmlFor="swap-custom-name" className="block text-xs font-semibold text-muted mb-1">
                   Название упражнения *
                 </label>
                 <input
+                  id="swap-custom-name"
                   type="text"
                   required
                   placeholder="Например: Жим в тренажере Hammer Strength"
                   value={customName}
                   onChange={e => setCustomName(e.target.value)}
-                  className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
+                  className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:border-accent"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
+                  <label htmlFor="swap-custom-category" className="block text-xs font-semibold text-muted mb-1">
                     Группа мышц
                   </label>
                   <select
+                    id="swap-custom-category"
                     value={customCategory}
                     onChange={e => setCustomCategory(e.target.value as MuscleCategory)}
-                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:border-accent"
                   >
                     <option value="Chest">Грудь (Chest)</option>
                     <option value="Back">Спина (Back)</option>
@@ -343,13 +352,14 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
+                  <label htmlFor="swap-custom-equipment" className="block text-xs font-semibold text-muted mb-1">
                     Тип снаряда
                   </label>
                   <select
+                    id="swap-custom-equipment"
                     value={customEquipment}
                     onChange={e => setCustomEquipment(e.target.value as EquipmentType)}
-                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:border-accent"
                   >
                     <option value="barbell">Штанга</option>
                     <option value="dumbbell">Гантели</option>
@@ -362,37 +372,40 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
+                  <label htmlFor="swap-custom-weight" className="block text-xs font-semibold text-muted mb-1">
                     Вес (кг)
                   </label>
                   <input
+                    id="swap-custom-weight"
                     type="number"
                     step="0.5"
                     value={customWeight}
                     onChange={e => setCustomWeight(parseFloat(e.target.value) || 0)}
-                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:border-accent"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
+                  <label htmlFor="swap-custom-min-reps" className="block text-xs font-semibold text-muted mb-1">
                     Мин повт.
                   </label>
                   <input
+                    id="swap-custom-min-reps"
                     type="number"
                     value={customMinReps}
                     onChange={e => setCustomMinReps(parseInt(e.target.value, 10) || 8)}
-                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:border-accent"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
+                  <label htmlFor="swap-custom-max-reps" className="block text-xs font-semibold text-muted mb-1">
                     Макс повт.
                   </label>
                   <input
+                    id="swap-custom-max-reps"
                     type="number"
                     value={customMaxReps}
                     onChange={e => setCustomMaxReps(parseInt(e.target.value, 10) || 12)}
-                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:border-accent"
                   />
                 </div>
               </div>
@@ -424,6 +437,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
               <div className="flex items-center justify-center gap-2 pt-2">
                 {selectedEquipment !== 'all' && (
                   <button
+                    type="button"
                     onClick={() => setSelectedEquipment('all')}
                     className="min-h-[44px] px-4 py-2 btn-accent font-bold text-xs"
                   >
@@ -431,8 +445,9 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setIsCreatingCustom(true)}
-                  className="min-h-[44px] px-4 py-2 bg-[var(--bg-surface-elevated)] text-forge-text font-bold text-xs rounded border border-[var(--border-strong)]"
+                  className="min-h-[44px] px-4 py-2 btn-secondary text-xs"
                 >
                   + Своё упражнение
                 </button>
@@ -450,19 +465,20 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
               const isDirectAlt = directAltIds.has(alt.id);
 
               return (
-                <div
+                <button
                   key={alt.id}
+                  type="button"
                   onClick={() => onSelectAlternative(alt)}
-                  className="p-3 sm:p-3.5 bg-[var(--bg-surface-inset)] hover:border-accent border border-[var(--border-subtle)] rounded cursor-pointer transition-colors flex items-center justify-between gap-3 group"
+                  className={`w-full text-left p-3 sm:p-3.5 surface-inset hover:border-accent rounded cursor-pointer transition-colors flex items-center justify-between gap-3 group ${isDirectAlt ? 'border-l-4 border-l-accent' : ''}`}
                 >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="space-y-1 min-w-0 flex-1 block">
+                    <span className="flex items-center gap-1.5 flex-wrap">
                       <span className={`text-xs font-bold px-2 py-0.5 rounded-[3px] ${badge.bg} ${badge.text}`}>
                         {badge.label}
                       </span>
                       {isDirectAlt && (
                         <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-accent inline-flex items-center gap-1">
-                          <Star className="w-3 h-3 shrink-0" strokeWidth={1.75} /> Прямой аналог
+                          <Star className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Прямой аналог
                         </span>
                       )}
                       <span className="text-xs text-muted font-mono tabular-nums">
@@ -471,22 +487,22 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                       <span className="text-xs font-mono tabular-nums text-accent font-bold">
                         ~{alt.defaultWeight} кг
                       </span>
-                    </div>
+                    </span>
 
-                    <h4 className="font-bold text-sm text-forge-text group-hover:text-accent transition truncate">
+                    <span className="block font-bold text-sm text-forge-text group-hover:text-accent transition">
                       {alt.name}
-                    </h4>
+                    </span>
 
-                    <p className="text-xs text-muted line-clamp-1">
+                    <span className="block text-xs text-muted line-clamp-1">
                       {alt.technique.primaryMuscles}
-                    </p>
-                  </div>
+                    </span>
+                  </span>
 
-                  <button className="min-h-[44px] px-3 py-1.5 btn-accent font-bold text-xs shrink-0 flex items-center gap-1">
+                  <span className="min-h-[44px] px-3 py-1.5 btn-accent font-bold text-xs shrink-0 flex items-center gap-1">
                     <span>Выбрать</span>
-                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
-                </div>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                </button>
               );
             })
           )}
@@ -496,8 +512,9 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
         <div className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex justify-between items-center text-xs text-muted shrink-0">
           <span>{filteredExercises.length} доступных вариантов замены</span>
           <button
+            type="button"
             onClick={onClose}
-            className="min-h-[44px] px-4 py-2 bg-[var(--bg-surface-elevated)] text-forge-text font-bold rounded border border-[var(--border-strong)]"
+            className="min-h-[44px] px-4 py-2 btn-secondary text-xs"
           >
             Закрыть
           </button>

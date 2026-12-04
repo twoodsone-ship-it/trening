@@ -61,7 +61,7 @@ export const ExerciseTechniqueModal: React.FC<ExerciseTechniqueModalProps> = ({
                 {EQUIPMENT_LABELS[equipment] || equipment}
               </span>
             </div>
-            <h3 id="exercise-technique-title" className="font-display uppercase font-bold text-lg text-forge-text mt-1 truncate">{exerciseName}</h3>
+            <h3 id="exercise-technique-title" className="font-display uppercase font-bold text-lg text-forge-text mt-1 leading-snug">{exerciseName}</h3>
           </div>
 
           <button
@@ -100,34 +100,34 @@ export const ExerciseTechniqueModal: React.FC<ExerciseTechniqueModalProps> = ({
 
           {technique ? (
             <div className="space-y-3 text-xs sm:text-sm">
-              <div className="surface-panel p-3.5">
+              <div className="surface-inset rail-accent p-3.5">
                 <div className="flex items-center gap-2 text-accent font-bold mb-1">
-                  <Target className="w-4 h-4" strokeWidth={1.75} />
+                  <Target className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Работающие мышцы</span>
                 </div>
                 <p className="text-forge-text leading-relaxed font-medium">{technique.primaryMuscles}</p>
               </div>
 
-              <div className="surface-panel p-3.5">
+              <div className="surface-panel border-l-4 border-l-[var(--light-border)] p-3.5">
                 <span className="font-bold text-forge-text block mb-1">1. Исходное положение</span>
-                <p className="text-muted leading-relaxed">{technique.setup}</p>
+                <p className="text-forge-secondary leading-relaxed">{technique.setup}</p>
               </div>
 
-              <div className="surface-panel p-3.5">
+              <div className="surface-panel rail-accent p-3.5">
                 <span className="font-bold text-forge-text block mb-1">2. Техника движения</span>
-                <p className="text-muted leading-relaxed">{technique.execution}</p>
+                <p className="text-forge-secondary leading-relaxed">{technique.execution}</p>
               </div>
 
-              <div className="rounded border border-[var(--light-border)] bg-[var(--light-bg)] p-3.5">
+              <div className="rounded border border-[var(--light-border)] border-l-4 bg-[var(--light-bg)] p-3.5">
                 <div className="flex items-center gap-2 text-[var(--light-text)] font-bold mb-1">
-                  <Wind className="w-4 h-4" strokeWidth={1.75} />
+                  <Wind className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>3. Правильное дыхание</span>
                 </div>
                 <p className="text-forge-text leading-relaxed font-medium">{technique.breathing}</p>
               </div>
 
               {technique.mistakes && technique.mistakes.length > 0 && (
-                <div className="rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3.5">
+                <div className="rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] p-3.5">
                   <div className="flex items-center gap-2 text-[var(--warning-text)] font-bold mb-1.5">
                     <AlertTriangle className="w-4 h-4" strokeWidth={1.75} />
                     <span>Частые ошибки</span>

@@ -103,14 +103,30 @@ describe('subsequent exercises category auto-adjustment', () => {
     expect(adjustedCount).toBe(0);
   });
 
-  it('supports fixed-barbell transitions', () => {
-    const ex1 = createMockSession('bench-press', 'Shoulders', true, 80, [6, 6]);
-    const ex2 = createMockSession('overhead-press', 'Shoulders', false, 20, [], 'fixed-barbell');
+  it('supports discrete fixed-barbell reductions', () => {
+    const ex1 = createMockSession('bench-press', 'Shoulders', true, 80, [10, 10]);
+    const ex2 = createMockSession('overhead-press', 'Shoulders', false, 25, [], 'fixed-barbell');
+    ex2.weightStep = 5;
 
     const { updatedExercises, adjustedCount } = adjustSubsequentCategoryExercises([ex1, ex2], 0);
 
     expect(adjustedCount).toBe(1);
-    expect(updatedExercises[1].targetWeight).toBe(25); // discrete jump 20 -> 25
-    expect(updatedExercises[1].sets[0].weight).toBe(25);
+    expect(updatedExercises[1].targetWeight).toBe(20);
+    expect(updatedExercises[1].sets[0].weight).toBe(20);
+  });
+
+  it('uses the next exercise weight and step and leaves both kinds of warmup untouched', () => {
+    const source = createMockSession('bench-press', 'Chest', true, 80, [6, 6]);
+    const light = createMockSession('db-bench-press', 'Chest', false, 10);
+    const heavy = createMockSession('incline-db-press', 'Chest', false, 30);
+    heavy.weightStep = 2;
+    const trial = { ...heavy.sets[0], id: 'trial', weight: 10, type: 'warmup' as const, completed: true };
+    const warmup = { ...trial, id: 'warmup', type: undefined, isWarmup: true, completed: false };
+    heavy.sets.unshift(trial, warmup);
+
+    const { updatedExercises, adjustedCount } = adjustSubsequentCategoryExercises([source, light, heavy], 0);
+    expect(adjustedCount).toBe(1);
+    expect(updatedExercises[1]).toBe(light);
+    expect(updatedExercises[2].sets.map(s => s.weight)).toEqual([10, 10, 32, 32]);
   });
 });

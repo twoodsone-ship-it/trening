@@ -88,6 +88,7 @@ export interface Exercise {
   maxReps: number;
   weightStep: number;
   currentWeight: number;
+  manualWeightUpdatedAt?: number;
   estimated1RM?: number;
   heavyWeight?: number;
   lightWeight?: number;
@@ -210,6 +211,8 @@ export interface CompletedWorkout {
     exerciseId: string;
     name: string;
     category: MuscleCategory;
+    equipment?: EquipmentType;
+    weightStep?: number;
     targetSets: number;
     minReps: number;
     maxReps: number;

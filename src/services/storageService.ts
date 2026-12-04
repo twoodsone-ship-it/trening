@@ -15,6 +15,8 @@ import { workoutNameLabel } from '../utils/uiLabels';
 import { createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
 import { sanitizeNumber } from '../utils/workoutMath';
+import { hasNewerManualWeight } from './progressionEngine';
+import { getDefaultWeightStep } from '../utils/equipmentMap';
 import {
   calculateSessionEpley1RM,
   isModeWeightExempt,
@@ -107,15 +109,99 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 const corruptKeys = new Set<string>();
 
+function safeSetItem(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    console.error(`Failed to write localStorage key "${key}"`, e);
+    return false;
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore storage removal errors
+  }
+}
+
+function safeJsonParse(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return undefined;
+    }
+    return value;
+  });
+}
+
+function lookupCatalog(id: unknown): CatalogExerciseItem | undefined {
+  if (typeof id !== 'string' || !id) return undefined;
+  return Object.hasOwn(EXERCISE_CATALOG, id) ? EXERCISE_CATALOG[id] : undefined;
+}
+
+const ALLOWED_IMPORT_SETTINGS_KEYS = new Set<keyof AppSettings>([
+  'soundEnabled',
+  'vibrationEnabled',
+  'voiceEnabled',
+  'audioDuckingEnabled',
+  'focusModeDefault',
+  'defaultRestSeconds',
+  'barbellWeightKg',
+  'unit',
+  'theme',
+  'currentWeek',
+  'gymProfile',
+  'activeProgram',
+  'heavyLightConfig',
+  'heavyCompoundOnly',
+  'dumbbellStepKg',
+  'lastBackupAt',
+  'reminderDismissedAt'
+]);
+
+function sanitizeImportedSettings(raw: Record<string, unknown>): AppSettings {
+  const cleaned: Record<string, unknown> = {};
+  for (const key of ALLOWED_IMPORT_SETTINGS_KEYS) {
+    if (Object.hasOwn(raw, key) && raw[key] !== undefined) {
+      cleaned[key] = raw[key];
+    }
+  }
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(cleaned as Partial<AppSettings>),
+    heavyLightConfig: normalizeHeavyLightConfig((cleaned as Partial<AppSettings>).heavyLightConfig)
+  };
+}
+
+function isValidCustomExercise(raw: unknown): raw is CatalogExerciseItem {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const obj = raw as Record<string, unknown>;
+  return (
+    typeof obj.id === 'string' &&
+    obj.id.trim().length > 0 &&
+    typeof obj.name === 'string' &&
+    obj.name.trim().length > 0 &&
+    typeof obj.category === 'string' &&
+    typeof obj.equipment === 'string'
+  );
+}
+
 function preserveCorruptValue(key: string) {
   if (!corruptKeys.has(key)) return;
-  const raw = localStorage.getItem(key);
-  if (raw == null) return;
-  const prefix = `ironforge_corrupt_${key}_`;
-  for (let i = 0; i < localStorage.length; i += 1) if (localStorage.key(i)?.startsWith(prefix)) return;
-  const archiveKey = `${prefix}${Date.now()}`;
-  localStorage.setItem(archiveKey, raw);
-  console.warn(`Preserved corrupt localStorage value: ${key}`);
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return;
+    const prefix = `ironforge_corrupt_${key}_`;
+    for (let i = 0; i < localStorage.length; i += 1) if (localStorage.key(i)?.startsWith(prefix)) return;
+    const archiveKey = `${prefix}${Date.now()}`;
+    if (safeSetItem(archiveKey, raw)) {
+      console.warn(`Preserved corrupt localStorage value: ${key}`);
+    }
+  } catch {
+    // Best-effort archival should never abort primary save
+  }
 }
 
 function cloneDefaultTemplates(): WorkoutTemplate[] {
@@ -141,7 +227,7 @@ export function migrateExercise(rawEx: any): Exercise {
     };
   }
 
-  const catalogItem = EXERCISE_CATALOG[rawEx.id];
+  const catalogItem = lookupCatalog(rawEx.id);
   const category = catalogItem?.category || normalizeMuscleCategory(rawEx.category);
   const equipment = catalogItem?.equipment || normalizeEquipment(rawEx.equipment, rawEx.name);
   const exerciseId = rawEx.id || ('ex-' + Date.now());
@@ -153,7 +239,7 @@ export function migrateExercise(rawEx: any): Exercise {
     : resolveExercise1RM({ estimated1RM: undefined, history, trackingMode });
   const latestModeWeight = (mode: DayType): number | undefined => {
     const rawVal = mode === 'heavy' ? rawEx.heavyWeight : rawEx.lightWeight;
-    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) return roundWeight(rawVal);
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal >= 0) return roundWeight(rawVal);
     const session = history.filter((s: any) => s && s.dayType === mode && s.phase !== 'deload' && isValidExerciseSession(s)).at(-1);
     if (!session) return undefined;
     return extractWorkingWeightFromSets(session.sets || []) ?? (session.weight > 0 ? roundWeight(session.weight) : undefined);
@@ -177,6 +263,7 @@ export function migrateExercise(rawEx: any): Exercise {
     currentWeight: rawEx.currentWeight !== undefined
       ? Number(rawEx.currentWeight)
       : (catalogItem?.defaultWeight ?? 50),
+    manualWeightUpdatedAt: Number.isFinite(rawEx.manualWeightUpdatedAt) ? rawEx.manualWeightUpdatedAt : undefined,
     estimated1RM: stored1RM,
     heavyWeight: latestModeWeight('heavy'),
     lightWeight: latestModeWeight('light'),
@@ -218,7 +305,7 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
   if (!workout || !Array.isArray(workout.exercises)) return null;
 
   const migratedExercises = workout.exercises.map((rawEx: any) => {
-    const catalogItem = EXERCISE_CATALOG[rawEx.exerciseId || rawEx.id];
+    const catalogItem = lookupCatalog(rawEx.exerciseId || rawEx.id);
     const category = catalogItem?.category || normalizeMuscleCategory(rawEx.category);
     const equipment = catalogItem?.equipment || normalizeEquipment(rawEx.equipment, rawEx.name);
     const exerciseId = rawEx.exerciseId || rawEx.id || ('ex-' + Date.now());
@@ -234,8 +321,8 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
       alternatives: resolveAlternatives(exerciseId, category, catalogItem?.alternatives, rawEx.alternatives),
       supersetGroupId: rawEx.supersetGroupId,
       targetSets: Number(rawEx.targetSets) || catalogItem?.defaultSets || 3,
-      minReps: Number(rawEx.minReps) || catalogItem?.minReps || 8,
-      maxReps: Number(rawEx.maxReps) || catalogItem?.maxReps || 12,
+      minReps: Number(rawEx.minReps ?? catalogItem?.minReps ?? 8),
+      maxReps: Number(rawEx.maxReps ?? catalogItem?.maxReps ?? 12),
       weightStep: rawEx.weightStep !== undefined ? Number(rawEx.weightStep) : (catalogItem?.weightStep ?? 2.5),
       targetWeight: rawEx.targetWeight !== undefined ? Number(rawEx.targetWeight) : (catalogItem?.defaultWeight ?? 50),
       restSeconds: Number(rawEx.restSeconds) || catalogItem?.restSeconds || 90,
@@ -251,8 +338,8 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
       sets: Array.isArray(rawEx.sets) ? rawEx.sets : [],
       recommendation: rawEx.recommendation || {
         decision: 'FIRST_SESSION',
-        nextWeight: rawEx.targetWeight || 50,
-        targetRepRange: `${rawEx.minReps || 8}-${rawEx.maxReps || 12}`,
+        nextWeight: Number(rawEx.targetWeight ?? catalogItem?.defaultWeight ?? 50),
+        targetRepRange: `${rawEx.minReps ?? catalogItem?.minReps ?? 8}-${rawEx.maxReps ?? catalogItem?.maxReps ?? 12}`,
         badgeText: '🏁 Базовый цикл',
         badgeColor: 'blue',
         analysis: 'Тренировка в штатном режиме прогрессии.',
@@ -425,6 +512,7 @@ function syncExerciseStateFromHistory(exercise: Exercise, allHistory: CompletedW
     if (candidate > best1RM) best1RM = candidate;
   }
   exercise.estimated1RM = best1RM > 0 ? Math.round(best1RM * 10) / 10 : undefined;
+  if (hasNewerManualWeight(exercise.manualWeightUpdatedAt, allSessions)) return;
 
   const latestWeightFor = (predicate: (s: ExerciseSession) => boolean): number | undefined => {
     const latest = nonDeload.filter(predicate).at(-1);
@@ -432,12 +520,10 @@ function syncExerciseStateFromHistory(exercise: Exercise, allHistory: CompletedW
     return extractWorkingWeightFromSets(latest.sets || []) ?? (latest.weight ? roundWeight(latest.weight) : undefined);
   };
 
-  if (!exempt) {
-    exercise.heavyWeight = latestWeightFor(s => s.dayType === 'heavy');
-    exercise.lightWeight = latestWeightFor(s => s.dayType === 'light');
-  }
+  exercise.heavyWeight = latestWeightFor(s => s.dayType === 'heavy');
+  exercise.lightWeight = latestWeightFor(s => s.dayType === 'light');
 
-  const latestNormalWeight = latestWeightFor(s => !s.dayType);
+  const latestNormalWeight = latestWeightFor(s => !s.dayType || exempt);
   if (latestNormalWeight != null) {
     exercise.currentWeight = roundWeight(latestNormalWeight);
   }
@@ -465,14 +551,13 @@ export const storageService = {
     return [];
   },
 
-  saveTemplates(templates: WorkoutTemplate[]) {
-    try {
-      preserveCorruptValue(STORAGE_KEYS.TEMPLATES);
-      localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(templates));
-      localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
-    } catch (e) {
-      console.error('Failed to save templates', e);
+  saveTemplates(templates: WorkoutTemplate[]): boolean {
+    preserveCorruptValue(STORAGE_KEYS.TEMPLATES);
+    const ok = safeSetItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(templates));
+    if (ok) {
+      safeSetItem('ironforge_templates_version', TEMPLATES_VERSION);
     }
+    return ok;
   },
 
   getHistory(): CompletedWorkout[] {
@@ -705,7 +790,10 @@ export const storageService = {
         }
       });
       if (calibrationInputs.length > 0) {
-        templates = applyCalibrationToTemplates(templates, calibrationInputs, { overwriteExisting: false }).templates;
+        templates = applyCalibrationToTemplates(templates, calibrationInputs, {
+          overwriteExisting: false,
+          dumbbellStepKg: this.getSettings().dumbbellStepKg
+        }).templates;
       }
     } else if (templates.length) {
       recordedWorkout.exercises.forEach(completedEx => {
@@ -722,11 +810,16 @@ export const storageService = {
 
         if (matchingExercises.length === 0 && workoutTemplate) {
           const catalog = EXERCISE_CATALOG[completedEx.exerciseId];
+          const equipment = catalog?.equipment ?? normalizeEquipment(completedEx.equipment, completedEx.name);
+          const defaultStep = getDefaultWeightStep(equipment, this.getSettings().dumbbellStepKg);
+          const weightStep = completedEx.trackingMode === 'duration' || completedEx.trackingMode === 'distance'
+            ? completedEx.weightStep ?? 0
+            : completedEx.weightStep || defaultStep;
           const createdExercise: Exercise = {
             id: completedEx.exerciseId,
             name: completedEx.name,
             category: completedEx.category,
-            equipment: catalog?.equipment,
+            equipment,
             animationType: catalog?.animationType,
             gifUrl: catalog?.gifUrl,
             technique: catalog?.technique,
@@ -734,12 +827,14 @@ export const storageService = {
             targetSets: completedEx.targetSets,
             minReps: completedEx.minReps,
             maxReps: completedEx.maxReps,
-            weightStep: catalog?.weightStep || 0,
+            weightStep: catalog?.weightStep ?? weightStep,
             currentWeight: completedEx.workingWeight,
             restSeconds: catalog?.restSeconds || 60,
             trackingMode: completedEx.trackingMode || catalog?.trackingMode || 'reps',
             defaultDurationSeconds: catalog?.defaultDurationSeconds,
             cardioIntensity: catalog?.cardioIntensity,
+            isCounterweight: catalog?.isCounterweight,
+            unilateral: catalog?.unilateral,
             history: []
           };
           workoutTemplate.exercises.push(createdExercise);
@@ -759,16 +854,11 @@ export const storageService = {
             if (maxSet1RM > 0 && exercise.trackingMode !== 'duration' && exercise.category !== 'Cardio') {
               exercise.estimated1RM = Math.max(exercise.estimated1RM || 0, maxSet1RM);
             }
-            if (actualWeight != null) {
-              if (!workout.dayType || exercise.isCounterweight) {
-                exercise.currentWeight = roundWeight(actualWeight);
-              } else if (!exempt) {
-                if (workout.dayType === 'heavy') {
-                  exercise.heavyWeight = roundWeight(actualWeight);
-                } else {
-                  exercise.lightWeight = roundWeight(actualWeight);
-                }
-              }
+            if (actualWeight != null && (exercise.manualWeightUpdatedAt ?? 0) <= workout.endTime) {
+              const weight = roundWeight(actualWeight);
+              if (!workout.dayType || exempt) exercise.currentWeight = weight;
+              if (workout.dayType === 'heavy') exercise.heavyWeight = weight;
+              if (workout.dayType === 'light') exercise.lightWeight = weight;
             }
           }
 
@@ -836,8 +926,8 @@ export const storageService = {
     };
   },
 
-  saveSettings(settings: AppSettings) {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+  saveSettings(settings: AppSettings): boolean {
+    return safeSetItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
   },
 
   getActiveWorkout(): ActiveWorkout | null {
@@ -852,12 +942,12 @@ export const storageService = {
     return null;
   },
 
-  saveActiveWorkout(workout: ActiveWorkout | null) {
+  saveActiveWorkout(workout: ActiveWorkout | null): boolean {
     if (workout === null) {
-      localStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT);
-    } else {
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(workout));
+      safeRemoveItem(STORAGE_KEYS.ACTIVE_WORKOUT);
+      return true;
     }
+    return safeSetItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(workout));
   },
 
   getCustomExercises(): CatalogExerciseItem[] {
@@ -936,14 +1026,16 @@ export const storageService = {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.EMERGENCY_SNAPSHOT);
       if (!raw) return false;
-      const snap = JSON.parse(raw);
-      if (snap.templates != null) localStorage.setItem(STORAGE_KEYS.TEMPLATES, snap.templates);
-      if (snap.history != null) localStorage.setItem(STORAGE_KEYS.HISTORY, snap.history);
-      if (snap.settings != null) localStorage.setItem(STORAGE_KEYS.SETTINGS, snap.settings);
-      if (snap.activeWorkout != null) localStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, snap.activeWorkout);
-      if (snap.customExercises != null) localStorage.setItem(STORAGE_KEYS.CUSTOM_EXERCISES, snap.customExercises);
-      if (snap.templatesVersion != null) {
-        localStorage.setItem('ironforge_templates_version', snap.templatesVersion);
+      const snap = safeJsonParse(raw);
+      if (!snap || typeof snap !== 'object' || Array.isArray(snap)) return false;
+      const rec = snap as Record<string, unknown>;
+      if (typeof rec.templates === 'string') safeSetItem(STORAGE_KEYS.TEMPLATES, rec.templates);
+      if (typeof rec.history === 'string') safeSetItem(STORAGE_KEYS.HISTORY, rec.history);
+      if (typeof rec.settings === 'string') safeSetItem(STORAGE_KEYS.SETTINGS, rec.settings);
+      if (typeof rec.activeWorkout === 'string') safeSetItem(STORAGE_KEYS.ACTIVE_WORKOUT, rec.activeWorkout);
+      if (typeof rec.customExercises === 'string') safeSetItem(STORAGE_KEYS.CUSTOM_EXERCISES, rec.customExercises);
+      if (typeof rec.templatesVersion === 'string') {
+        safeSetItem('ironforge_templates_version', rec.templatesVersion);
       }
       return true;
     } catch (e) {
@@ -953,12 +1045,30 @@ export const storageService = {
   },
 
   clearEmergencySnapshot(): void {
-    localStorage.removeItem(STORAGE_KEYS.EMERGENCY_SNAPSHOT);
+    safeRemoveItem(STORAGE_KEYS.EMERGENCY_SNAPSHOT);
+  },
+
+  restoreWorkoutDeletion(prevTemplatesRaw: string | null, prevHistoryRaw: string | null): boolean {
+    try {
+      if (prevTemplatesRaw != null) {
+        if (!safeSetItem(STORAGE_KEYS.TEMPLATES, prevTemplatesRaw)) return false;
+      } else {
+        safeRemoveItem(STORAGE_KEYS.TEMPLATES);
+      }
+      if (prevHistoryRaw != null) {
+        if (!safeSetItem(STORAGE_KEYS.HISTORY, prevHistoryRaw)) return false;
+      } else {
+        safeRemoveItem(STORAGE_KEYS.HISTORY);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   importBackupJson(jsonString: string): boolean {
     try {
-      const data = JSON.parse(jsonString);
+      const data = safeJsonParse(jsonString) as Record<string, unknown>;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
       if (data.templates !== undefined && !Array.isArray(data.templates)) return false;
       if (data.history !== undefined && !Array.isArray(data.history)) return false;
@@ -966,27 +1076,41 @@ export const storageService = {
       if (data.settings !== undefined && (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))) return false;
       const nextTemplates = data.templates ? migrateTemplatesList(data.templates) : null;
       const nextHistory = data.history == null ? null : data.history.filter(isValidCompletedWorkout);
-      if (Array.isArray(data.history) && nextHistory.length !== data.history.length) console.warn(`Пропущено некорректных тренировок при импорте: ${data.history.length - nextHistory.length}`);
+      if (Array.isArray(data.history) && nextHistory && nextHistory.length !== data.history.length) {
+        console.warn(`Пропущено некорректных тренировок при импорте: ${data.history.length - nextHistory.length}`);
+      }
       const nextActiveWorkout = data.activeWorkout === undefined ? undefined : migrateActiveSession(data.activeWorkout);
+      const nextSettings = data.settings ? sanitizeImportedSettings(data.settings as Record<string, unknown>) : null;
+      const nextCustomExercises = data.customExercises
+        ? data.customExercises.filter(isValidCustomExercise)
+        : null;
       this.createEmergencySnapshot();
       if (nextTemplates) {
         preserveCorruptValue(STORAGE_KEYS.TEMPLATES);
-        localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(nextTemplates));
-        localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
+        if (!safeSetItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(nextTemplates))) throw new Error('Quota');
+        safeSetItem('ironforge_templates_version', TEMPLATES_VERSION);
       }
-      if (nextHistory) { preserveCorruptValue(STORAGE_KEYS.HISTORY); localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(nextHistory)); }
-      if (data.settings) {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
-        if (data.settings.activeProgram) {
-          localStorage.setItem(STORAGE_KEYS.ACTIVE_PROGRAM, JSON.stringify(data.settings.activeProgram));
+      if (nextHistory) {
+        preserveCorruptValue(STORAGE_KEYS.HISTORY);
+        if (!safeSetItem(STORAGE_KEYS.HISTORY, JSON.stringify(nextHistory))) throw new Error('Quota');
+      }
+      if (nextSettings) {
+        if (!safeSetItem(STORAGE_KEYS.SETTINGS, JSON.stringify(nextSettings))) throw new Error('Quota');
+        if (nextSettings.activeProgram) {
+          safeSetItem(STORAGE_KEYS.ACTIVE_PROGRAM, JSON.stringify(nextSettings.activeProgram));
         } else {
-          localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROGRAM);
+          safeRemoveItem(STORAGE_KEYS.ACTIVE_PROGRAM);
         }
       }
-      if (data.customExercises) localStorage.setItem(STORAGE_KEYS.CUSTOM_EXERCISES, JSON.stringify(data.customExercises));
+      if (nextCustomExercises) {
+        if (!safeSetItem(STORAGE_KEYS.CUSTOM_EXERCISES, JSON.stringify(nextCustomExercises))) throw new Error('Quota');
+      }
       if (nextActiveWorkout !== undefined) {
-        if (nextActiveWorkout) localStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(nextActiveWorkout));
-        else localStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT);
+        if (nextActiveWorkout) {
+          if (!safeSetItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(nextActiveWorkout))) throw new Error('Quota');
+        } else {
+          safeRemoveItem(STORAGE_KEYS.ACTIVE_WORKOUT);
+        }
       }
       this.clearEmergencySnapshot();
       return true;
@@ -998,20 +1122,20 @@ export const storageService = {
   },
 
   resetAllData() {
-    localStorage.removeItem(STORAGE_KEYS.TEMPLATES);
-    localStorage.removeItem(STORAGE_KEYS.HISTORY);
-    localStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT);
-    localStorage.removeItem(STORAGE_KEYS.SETTINGS);
-    localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROGRAM);
-    localStorage.removeItem(STORAGE_KEYS.CUSTOM_EXERCISES);
-    localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
+    safeRemoveItem(STORAGE_KEYS.TEMPLATES);
+    safeRemoveItem(STORAGE_KEYS.HISTORY);
+    safeRemoveItem(STORAGE_KEYS.ACTIVE_WORKOUT);
+    safeRemoveItem(STORAGE_KEYS.SETTINGS);
+    safeRemoveItem(STORAGE_KEYS.ACTIVE_PROGRAM);
+    safeRemoveItem(STORAGE_KEYS.CUSTOM_EXERCISES);
+    safeSetItem('ironforge_templates_version', TEMPLATES_VERSION);
     const freshTemplates = cloneDefaultTemplates();
-    localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(freshTemplates));
+    safeSetItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(freshTemplates));
   },
 
   resetTemplates(): WorkoutTemplate[] {
     const freshTemplates = cloneDefaultTemplates();
-    localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(freshTemplates));
+    safeSetItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(freshTemplates));
     return freshTemplates;
   },
 
@@ -1027,7 +1151,7 @@ export const storageService = {
       const fromSettings = this.getSettings().activeProgram;
       if (fromSettings) return normalize(fromSettings);
       const raw = localStorage.getItem(STORAGE_KEYS.ACTIVE_PROGRAM);
-      if (raw) return normalize(JSON.parse(raw) as ActiveProgram);
+      if (raw) return normalize(safeJsonParse(raw) as ActiveProgram);
     } catch {
       //
     }
@@ -1036,11 +1160,11 @@ export const storageService = {
 
   saveActiveProgram(program: ActiveProgram | null) {
     if (program === null) {
-      localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROGRAM);
+      safeRemoveItem(STORAGE_KEYS.ACTIVE_PROGRAM);
       this.saveSettings({ ...this.getSettings(), activeProgram: null });
       return;
     }
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_PROGRAM, JSON.stringify(program));
+    safeSetItem(STORAGE_KEYS.ACTIVE_PROGRAM, JSON.stringify(program));
     this.saveSettings({ ...this.getSettings(), activeProgram: program });
   },
 

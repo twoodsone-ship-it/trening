@@ -7,10 +7,16 @@ import type {
 import { roundWeight } from '../utils/roundWeight';
 import { pluralize } from '../utils/pluralize';
 import { isValidExerciseSession } from '../utils/sessionValidation';
+import { getCounterweightDeload } from '../utils/deload';
 
 export const PLATEAU_SESSION_COUNT = 3;
 export const RETURNING_AFTER_DAYS = 21;
 export const LONG_BREAK_DAYS = 42;
+
+export function hasNewerManualWeight(updatedAt: number | undefined, history: ExerciseSession[]): boolean {
+  if (updatedAt === undefined || !Number.isFinite(updatedAt)) return false;
+  return !history.some(session => isValidExerciseSession(session) && Date.parse(session.date) >= updatedAt);
+}
 
 /**
  * Calculates Estimated One Rep Max (1RM) using Epley and Brzycki equations.
@@ -60,10 +66,22 @@ export function evaluateDoubleProgression(
   history: ExerciseSession[],
   readiness: ReadinessLevel = 'optimal',
   now: Date = new Date(),
-  options: { isCounterweight?: boolean } = {}
+  options: { isCounterweight?: boolean; manualWeightUpdatedAt?: number } = {}
 ): ProgressionRecommendation {
   const isCounterweight = Boolean(options.isCounterweight);
   currentWeight = roundWeight(currentWeight);
+  if (hasNewerManualWeight(options.manualWeightUpdatedAt, history ?? [])) {
+    return {
+      decision: 'INCREASE_REPS',
+      nextWeight: currentWeight,
+      targetRepRange: `${minReps}-${maxReps}`,
+      badgeText: 'Заданный вес',
+      badgeColor: 'blue',
+      analysis: 'Рабочий вес обновлён после последней тренировки.',
+      suggestedAction: `Выполните ${targetSets} подхода с весом ${currentWeight} кг.`,
+      consecutivePlateauCount: 0
+    };
+  }
   if (weightStep === 4.5 && currentWeight > 0) {
     currentWeight = Math.max(4.5, Math.round(currentWeight / 4.5) * 4.5);
   }
@@ -103,16 +121,18 @@ export function evaluateDoubleProgression(
   const ageDays = Math.max(0, (now.getTime() - new Date(baseHistory[baseHistory.length - 1].date).getTime()) / 86400000);
 
   if (ageDays >= RETURNING_AFTER_DAYS) {
-    const longBreakWeight = ageDays >= LONG_BREAK_DAYS
-      ? (weightStep > 0 ? Math.round((lastWeight * 0.9) / weightStep) * weightStep : Math.round(lastWeight * 0.9 * 10) / 10)
-      : lastWeight;
+    const longBreakWeight = ageDays < LONG_BREAK_DAYS ? lastWeight : isCounterweight
+      ? getCounterweightDeload(lastWeight, weightStep)
+      : (weightStep > 0 ? Math.round((lastWeight * 0.9) / weightStep) * weightStep : Math.round(lastWeight * 0.9 * 10) / 10);
     return {
       decision: 'INCREASE_REPS',
       nextWeight: roundWeight(longBreakWeight),
       targetRepRange: `${minReps}-${maxReps}`,
       badgeText: ageDays >= LONG_BREAK_DAYS ? '↩️ Возврат после перерыва' : '↩️ Возвращение после перерыва',
       badgeColor: 'amber',
-      analysis: ageDays >= LONG_BREAK_DAYS ? 'После длительного перерыва вернитесь с весом на 10% ниже последней тренировки.' : 'После перерыва не повышайте вес; сначала вернитесь к рабочему ритму.',
+      analysis: ageDays < LONG_BREAK_DAYS ? 'После перерыва сначала вернитесь к рабочему ритму.'
+        : isCounterweight ? 'После длительного перерыва вернитесь с большей помощью.'
+        : 'После длительного перерыва вернитесь с весом на 10% ниже последней тренировки.',
       suggestedAction: `Начните с ${roundWeight(longBreakWeight)} кг и восстановите привычный темп тренировок.`,
       consecutivePlateauCount: 0
     };
@@ -149,7 +169,7 @@ export function evaluateDoubleProgression(
     return main.length >= targetSets && main.slice(0, targetSets).every(set => set.reps > 0 && set.reps < minReps);
   })) {
     const nextWeight = isCounterweight
-      ? roundWeight(lastWeight + Math.max(weightStep, 2.5))
+      ? getCounterweightDeload(lastWeight, weightStep)
       : (weightStep > 0
           ? Math.round((lastWeight * 0.9) / weightStep) * weightStep
           : Math.round(lastWeight * 0.9 * 10) / 10);
@@ -190,7 +210,8 @@ export function evaluateDoubleProgression(
   // 1. Plateau condition triggered (only if NOT in fatigued/auto-regulation mode)
   if (consecutivePlateau >= 3 && !isFatigued) {
     const microStep = roundWeight(Math.max(0.5, weightStep / 2));
-    const deloadWeight = weightStep > 0 ? Math.max(weightStep, Math.round((currentWeight * 0.9) / weightStep) * weightStep) : currentWeight;
+    const deloadWeight = isCounterweight ? getCounterweightDeload(lastWeight, weightStep)
+      : weightStep > 0 ? Math.max(weightStep, Math.round((currentWeight * 0.9) / weightStep) * weightStep) : currentWeight;
 
     return {
       decision: 'PLATEAU_WARNING',
@@ -199,7 +220,9 @@ export function evaluateDoubleProgression(
       badgeText: '⚠️ Плато (3 сессии)',
       badgeColor: 'amber',
       analysis: `Вы зафиксировались на одном объеме 3 тренировки подряд (${lastWeight} кг). Накопленная усталость мешает прогрессу.`,
-      suggestedAction: `Рекомендация: 1) Сделайте разгрузку (Делоад: ${roundWeight(deloadWeight)} кг на 1 неделю) ИЛИ 2) Используйте микро-прибавку (+${microStep} кг вместо +${weightStep} кг, если есть микродиски).`,
+      suggestedAction: isCounterweight
+        ? `На разгрузочной неделе увеличьте противовес до ${deloadWeight} кг.`
+        : `Рекомендация: 1) Сделайте разгрузку (Делоад: ${roundWeight(deloadWeight)} кг на 1 неделю) ИЛИ 2) Используйте микро-прибавку (+${microStep} кг вместо +${weightStep} кг, если есть микродиски).`,
       consecutivePlateauCount: consecutivePlateau
     };
   }

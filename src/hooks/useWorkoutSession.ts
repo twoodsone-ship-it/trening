@@ -16,7 +16,8 @@ import type {
 } from '../types';
 import { deriveExerciseHistoryFromCompletedWorkouts, storageService } from '../services/storageService';
 import { pluralize } from '../utils/pluralize';
-import { evaluateDoubleProgression } from '../services/progressionEngine';
+import { evaluateDoubleProgression, hasNewerManualWeight } from '../services/progressionEngine';
+import { getCounterweightDeload } from '../utils/deload';
 import { buildProgramTemplates, getEffectiveProgramCycle } from '../data/programBuilder';
 import { createProgressiveWarmupSets, createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
@@ -24,9 +25,15 @@ import { cancelActiveWorkoutSession } from '../utils/activeWorkoutSession';
 import { isValidExerciseSession } from '../utils/sessionValidation';
 import {
   applyAiCoachRecommendations,
+  buildAiCoachPreview,
+  getAiCoachBackups,
   importProgramOnlyJson,
+  parseAiCoachInput,
   parseAiCoachPayload,
-  type AiCoachApplyResult
+  popLatestAiCoachBackup,
+  saveAiCoachBackup,
+  type AiCoachApplyResult,
+  type AiCoachPreviewResult
 } from '../utils/aiCoachSync';
 import {
   applyPermanentSwapToProgram,
@@ -82,9 +89,11 @@ export function buildActiveExercises(
         targetSets = Math.max(2, targetSets - 1);
         readinessSleepNote = ' Бережный режим (недосып): -1 подход.';
       }
-      const baseWeight = cyclePhase === 'deload' && !isModeWeightExempt(ex)
-        ? roundToExerciseStep(plan.targetWeight * 0.9, ex.weightStep, ex.equipment)
-        : plan.targetWeight;
+      let baseWeight = plan.targetWeight;
+      if (cyclePhase === 'deload') {
+        if (ex.isCounterweight) baseWeight = getCounterweightDeload(baseWeight, ex.weightStep);
+        else if (!isModeWeightExempt(ex)) baseWeight = roundToExerciseStep(baseWeight * 0.9, ex.weightStep, ex.equipment);
+      }
       const nextWeight = adjustForIntroBreak(baseWeight);
 
       const initialSets: WorkoutSet[] = Array.from({ length: targetSets }).map((_, i) => ({
@@ -137,7 +146,9 @@ export function buildActiveExercises(
               decision: 'CONSOLIDATE_WEIGHT',
               nextWeight,
               badgeText: 'Разгрузочная неделя',
-              suggestedAction: `Выполни ${targetSets} ${pluralize(targetSets, ['подход', 'подхода', 'подходов'])} примерно с 90% обычного веса. Оставь запас и сосредоточься на восстановлении.`
+              suggestedAction: ex.isCounterweight
+                ? `Увеличь помощь до ${nextWeight} кг и оставь запас в подходах.`
+                : `Выполни ${targetSets} ${pluralize(targetSets, ['подход', 'подхода', 'подходов'])} примерно с 90% обычного веса. Оставь запас и сосредоточься на восстановлении.`
             }
           : {
               ...plan.recommendation,
@@ -181,7 +192,10 @@ export function buildActiveExercises(
       historyForNormal,
       readiness,
       new Date(),
-      { isCounterweight: ex.isCounterweight }
+      {
+        isCounterweight: ex.isCounterweight,
+        manualWeightUpdatedAt: hasNewerManualWeight(ex.manualWeightUpdatedAt, ex.history) ? ex.manualWeightUpdatedAt : undefined
+      }
     );
 
     const validHistory = historyForNormal.filter(session => isValidExerciseSession(session));
@@ -195,7 +209,9 @@ export function buildActiveExercises(
       targetSets = Math.max(2, targetSets - 1);
       sleepDeprivedNote = ' Бережный режим (недосып): -1 подход.';
     }
-    const deloadWeight = ex.weightStep > 0
+    const deloadWeight = ex.isCounterweight
+      ? getCounterweightDeload(ex.currentWeight, ex.weightStep)
+      : ex.weightStep > 0
       ? Math.max(ex.weightStep, Math.round((ex.currentWeight * 0.9) / ex.weightStep) * ex.weightStep)
       : 0;
     let nextWeight = roundWeight(cyclePhase === 'deload' ? deloadWeight : recommendation.nextWeight);
@@ -240,7 +256,9 @@ export function buildActiveExercises(
             decision: 'CONSOLIDATE_WEIGHT',
             nextWeight,
             badgeText: 'Разгрузочная неделя',
-            suggestedAction: `Выполни ${targetSets} ${pluralize(targetSets, ['подход', 'подхода', 'подходов'])} примерно с 90% обычного веса. Оставь запас и сосредоточься на восстановлении.`
+            suggestedAction: ex.isCounterweight
+              ? `Увеличь помощь до ${nextWeight} кг и оставь запас в подходах.`
+              : `Выполни ${targetSets} ${pluralize(targetSets, ['подход', 'подхода', 'подходов'])} примерно с 90% обычного веса. Оставь запас и сосредоточься на восстановлении.`
           }
         : {
             ...recommendation,
@@ -278,25 +296,25 @@ export function useWorkoutSession() {
   const [settings, setSettings] = useState<AppSettings>(storageService.getSettings());
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
   const [activeWorkout, setActiveWorkout] = useState<ActiveWorkout | null>(() => storageService.getActiveWorkout());
-  const [isViewActiveWorkout, setIsViewActiveWorkout] = useState(false);
+  const [isViewActiveWorkout, setIsViewActiveWorkout] = useState(() => storageService.getActiveWorkout() !== null);
   const [pendingSummary, setPendingSummary] = useState<CompletedWorkout | null>(null);
   const [restTimerSeconds, setRestTimerSeconds] = useState(90);
   const [restTimerNextUp, setRestTimerNextUp] = useState<string | undefined>(undefined);
   const [isRestTimerOpen, setIsRestTimerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [finishError, setFinishError] = useState(false);
+  const [aiCoachBackupCount, setAiCoachBackupCount] = useState(() => getAiCoachBackups().length);
 
   const loadData = useCallback(() => {
     setTemplates(storageService.getTemplates());
     setHistory(storageService.getHistory());
     setSettings(storageService.getSettings());
     setActiveProgram(storageService.getActiveProgram());
+    setAiCoachBackupCount(getAiCoachBackups().length);
 
     const savedActive = storageService.getActiveWorkout();
-    if (savedActive) {
-      setActiveWorkout(savedActive);
-      setIsViewActiveWorkout(true);
-    }
+    setActiveWorkout(savedActive);
+    setIsViewActiveWorkout(Boolean(savedActive));
   }, []);
 
   useEffect(() => {
@@ -371,7 +389,7 @@ export function useWorkoutSession() {
       ? {
           ...template,
           exercises: template.exercises.map(ex => {
-            if (ex.history.length > 0 || (ex.estimated1RM != null && ex.estimated1RM > 0)) return ex;
+            if (ex.manualWeightUpdatedAt === undefined && (ex.history.length > 0 || (ex.estimated1RM != null && ex.estimated1RM > 0))) return ex;
             const derived = deriveExerciseHistoryFromCompletedWorkouts(ex.id, history, ex.history);
             if (derived.length === 0) return ex;
             return {
@@ -456,24 +474,79 @@ export function useWorkoutSession() {
     setSettings(nextSettings);
   }, [activeProgram]);
 
-  const applyAiCoachText = useCallback((rawReplyText: string): AiCoachApplyResult | null => {
+  const previewAiCoachText = useCallback(
+    (rawReplyText: string): { preview: AiCoachPreviewResult | null; error: string | null } => {
+      const parsed = parseAiCoachInput(rawReplyText);
+      if (!parsed.payload) {
+        return { preview: null, error: parsed.error || 'Не найден JSON-блок от ИИ.' };
+      }
+      const currentTemplates = storageService.getTemplates();
+      const currentProgram = storageService.getActiveProgram();
+      const currentSettings = storageService.getSettings();
+      const block = currentProgram ? getEffectiveProgramCycle(currentProgram).block : 1;
+      const preview = buildAiCoachPreview(currentTemplates, currentProgram, parsed.payload, {
+        gymProfile: currentProgram?.gymProfile || currentSettings.gymProfile || 'full',
+        currentCycleBlock: block
+      });
+      return { preview, error: null };
+    },
+    []
+  );
+
+  const applyAiCoachText = useCallback((rawReplyText: string, selectedIds?: Set<string>): AiCoachApplyResult | null => {
     const parsed = parseAiCoachPayload(rawReplyText);
     if (!parsed) return null;
     const currentTemplates = storageService.getTemplates();
-    const block = activeProgram ? getEffectiveProgramCycle(activeProgram).block : 1;
-    const res = applyAiCoachRecommendations(currentTemplates, activeProgram, parsed, { currentCycleBlock: block });
+    const currentProgram = storageService.getActiveProgram();
+    const currentSettings = storageService.getSettings();
+    const block = currentProgram ? getEffectiveProgramCycle(currentProgram).block : 1;
+    const gymProfile = currentProgram?.gymProfile || currentSettings.gymProfile || 'full';
+    const res = applyAiCoachRecommendations(currentTemplates, currentProgram, parsed, {
+      currentCycleBlock: block,
+      gymProfile,
+      selectedIds
+    });
+
+    if (res.appliedCount > 0) {
+      const backups = saveAiCoachBackup({
+        summaryLabel: res.summaryLines.slice(0, 2).join('; ') || `Правки ИИ (${res.appliedCount})`,
+        templates: currentTemplates,
+        program: currentProgram,
+        settings: currentSettings
+      });
+      setAiCoachBackupCount(backups.length);
+    }
+
     storageService.saveTemplates(res.templates);
     setTemplates(res.templates);
     if (res.program) {
       storageService.saveActiveProgram(res.program);
       setActiveProgram(res.program);
-      const currentSettings = storageService.getSettings();
       const nextSettings = { ...currentSettings, activeProgram: res.program };
       storageService.saveSettings(nextSettings);
       setSettings(nextSettings);
     }
     return res;
-  }, [activeProgram]);
+  }, []);
+
+  const undoLastAiCoachApply = useCallback((): { restored: boolean; remainingBackups: number; summaryLabel?: string } => {
+    const { restored, remaining } = popLatestAiCoachBackup();
+    setAiCoachBackupCount(remaining.length);
+    if (!restored) {
+      return { restored: false, remainingBackups: remaining.length };
+    }
+    storageService.saveTemplates(restored.templates);
+    setTemplates(restored.templates);
+    storageService.saveActiveProgram(restored.program ?? null);
+    setActiveProgram(restored.program ?? null);
+    storageService.saveSettings(restored.settings);
+    setSettings(restored.settings);
+    return {
+      restored: true,
+      remainingBackups: remaining.length,
+      summaryLabel: restored.summaryLabel
+    };
+  }, []);
 
   const importSharedProgram = useCallback((jsonText: string): boolean => {
     const existing = storageService.getTemplates();
@@ -532,12 +605,10 @@ export function useWorkoutSession() {
   }, []);
 
   const cancelWorkout = useCallback(() => {
-    if (window.confirm('Отменить текущую тренировку? Несохраненные подходы будут сброшены.')) {
-      cancelActiveWorkoutSession();
-      setActiveWorkout(null);
-      setIsViewActiveWorkout(false);
-      setIsRestTimerOpen(false);
-    }
+    cancelActiveWorkoutSession();
+    setActiveWorkout(null);
+    setIsViewActiveWorkout(false);
+    setIsRestTimerOpen(false);
   }, []);
 
   const updateActiveExercises = useCallback((exercises: ActiveExerciseSession[]) => {
@@ -551,13 +622,15 @@ export function useWorkoutSession() {
   }, []);
 
   const updateSettings = useCallback((newSettings: AppSettings) => {
-    setSettings(newSettings);
-    storageService.saveSettings(newSettings);
-    if (newSettings.activeProgram !== settings.activeProgram) {
-      storageService.saveActiveProgram(newSettings.activeProgram ?? null);
-      setActiveProgram(newSettings.activeProgram ?? null);
-    }
-  }, [settings.activeProgram]);
+    setSettings(prev => {
+      storageService.saveSettings(newSettings);
+      if (newSettings.activeProgram !== prev.activeProgram) {
+        storageService.saveActiveProgram(newSettings.activeProgram ?? null);
+        setActiveProgram(newSettings.activeProgram ?? null);
+      }
+      return newSettings;
+    });
+  }, []);
 
   const previousVolumeForTemplate = useCallback((templateId: string, excludeWorkoutId?: string) => {
     const match = history.find(h => h.templateId === templateId && h.id !== excludeWorkoutId);
@@ -590,7 +663,10 @@ export function useWorkoutSession() {
     startCalibrationWorkout,
     applyQuickCalibration,
     setDeloadOverride,
+    previewAiCoachText,
     applyAiCoachText,
+    undoLastAiCoachApply,
+    aiCoachBackupCount,
     importSharedProgram,
     confirmPermanentSwap,
     dismissPermanentSwap,

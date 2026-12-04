@@ -73,17 +73,18 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
 
         <div className="my-5 space-y-4">
           <div>
-            <label className="block text-xs uppercase tracking-wider text-muted font-semibold mb-1.5">
+            <label htmlFor="plate-calc-target" className="block forge-section-label mb-1.5">
               Целевой вес штанги (кг)
             </label>
             <div className="flex items-center gap-2">
               <input
+                id="plate-calc-target"
                 type="number"
                 step="0.5"
                 min={barbellWeight}
                 value={targetWeight}
                 onChange={e => setTargetWeight(sanitizeNumber(e.target.value, 1000))}
-                className="w-full bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded px-4 py-3 font-mono tabular-nums text-2xl font-bold text-accent focus:outline-none focus:border-accent min-h-[52px]"
+                className="w-full bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded px-4 py-3 font-mono tabular-nums text-2xl font-bold text-accent focus:border-accent min-h-[52px]"
               />
               <div className="flex gap-1">
                 {[+2.5, +5, +10].map(inc => (
@@ -91,7 +92,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                     key={inc}
                     type="button"
                     onClick={() => setTargetWeight(prev => Math.max(barbellWeight, prev + inc))}
-                    className="px-2.5 py-3 bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] rounded text-xs font-mono tabular-nums font-semibold text-forge-text min-h-[52px]"
+                    className="px-2.5 py-3 btn-secondary text-xs font-mono tabular-nums min-h-[52px]"
                   >
                     +{inc}
                   </button>
@@ -100,13 +101,14 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-muted bg-[var(--bg-surface-inset)] p-3 rounded border border-[var(--border-subtle)] gap-2">
+          <div className="flex items-center justify-between text-xs text-muted surface-inset p-3 gap-2">
             <span>Вес грифа:</span>
-            <div className="flex gap-2">
+            <div role="group" aria-label="Вес грифа" className="flex gap-2">
               {[20, 15, 10].map(w => (
                 <button
                   key={w}
                   type="button"
+                  aria-pressed={barbellWeight === w}
                   onClick={() => setBarbellWeight(w)}
                   className={cn(
                     'px-3 py-2 rounded font-medium font-mono tabular-nums border min-h-[44px]',
@@ -122,9 +124,9 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
           </div>
         </div>
 
-        <div className="bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded p-4 mb-4">
+        <div className="surface-inset p-4 mb-4">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-xs uppercase tracking-wider text-muted font-bold">
+            <span className="forge-section-label">
               Навесить на каждую сторону:
             </span>
             <span className="font-mono text-lg font-bold text-accent tabular-nums">
@@ -133,7 +135,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
           </div>
 
           {plateBreakdown.length === 0 ? (
-            <p className="text-muted text-sm italic text-center py-2">
+            <p className="text-muted text-sm text-center py-2 font-mono">
               Только пустой гриф ({barbellWeight} кг)
             </p>
           ) : (

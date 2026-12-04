@@ -56,13 +56,13 @@ export const RpePickerModal: React.FC<RpePickerModalProps> = ({
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-3 bg-forge-base/90 animate-fade-in">
       <div ref={containerRef} {...dialogProps} className="w-full max-w-md surface-panel border-2 border-[var(--border-strong)] p-5 animate-slide-up text-forge-text shadow-[var(--shadow-hard-md)] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <p className="text-xs font-bold uppercase tracking-wider text-muted">{setLabel}</p>
-        <h3 id="rpe-picker-title" className="font-bold text-lg text-forge-text mt-0.5 truncate">{exerciseName}</h3>
-        <p className="text-sm text-muted mt-1">Оцените усилие (RPE) — влияет на Smart Progression</p>
+        <p className="forge-section-label">{setLabel}</p>
+        <h3 id="rpe-picker-title" className="font-display font-bold text-xl uppercase text-forge-text mt-1">{exerciseName}</h3>
+        <p className="text-xs text-forge-secondary mt-1">Оцените усилие (RPE) — влияет на Smart Progression</p>
 
-        <div className="mt-5 text-center">
-          <div className="font-mono text-5xl font-black text-accent tabular-nums">{rpe}</div>
-          <p className="text-xs text-muted mt-1 min-h-[1.25rem]">{RPE_HINTS[rpe]}</p>
+        <div className="mt-4 surface-inset py-3 px-4 text-center">
+          <div className="font-mono text-5xl font-black text-accent tabular-nums leading-none">{rpe}</div>
+          <p className="text-xs text-forge-secondary mt-1.5 min-h-[1.25rem]">{RPE_HINTS[rpe]}</p>
         </div>
 
         <input
@@ -72,38 +72,43 @@ export const RpePickerModal: React.FC<RpePickerModalProps> = ({
           step={0.5}
           value={rpe}
           onChange={e => setRpe(Number(e.target.value))}
-          className="w-full mt-4 accent-[#FF5A1F] h-2"
-          aria-label="RPE"
+          className="w-full mt-3 py-3 accent-[#FF5A1F]"
+          aria-label="Шкала усилия RPE от 6 до 10"
         />
 
-        <div className="flex justify-between text-xs font-mono text-muted mt-1 px-0.5 tabular-nums">
+        <div className="flex justify-between text-xs font-mono text-muted px-0.5 tabular-nums">
           <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
         </div>
 
-        <div className="grid grid-cols-5 gap-1.5 mt-4">
-          {[6, 7, 8, 9, 10].map(v => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setRpe(v)}
-              className={cn(
-                'py-2 px-1 text-sm font-bold font-mono tabular-nums min-h-[52px] rounded border flex flex-col items-center justify-center leading-tight',
-                Math.round(rpe) === v
-                  ? 'btn-accent'
-                  : 'bg-[var(--bg-surface-elevated)] text-muted border-[var(--border-subtle)]'
-              )}
-            >
-              <span>{v}</span>
-              <span className="text-[10px] font-sans font-semibold opacity-85 mt-0.5">{RPE_SHORT_RIR[v]}</span>
-            </button>
-          ))}
+        <div role="group" aria-label="Быстрый выбор RPE" className="grid grid-cols-5 gap-1.5 mt-3">
+          {[6, 7, 8, 9, 10].map(v => {
+            const active = Math.round(rpe) === v;
+            const barColor = v === 10 ? 'border-b-[var(--danger-border)]' : v === 9 ? 'border-b-[var(--warning-border)]' : v === 8 ? 'border-b-accent' : 'border-b-[var(--light-border)]';
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setRpe(v)}
+                className={cn(
+                  'py-2 px-1 text-sm font-bold font-mono tabular-nums min-h-[54px] rounded border flex flex-col items-center justify-center leading-tight',
+                  active
+                    ? 'btn-accent'
+                    : cn('bg-[var(--bg-surface-elevated)] text-forge-secondary border-[var(--border-subtle)] border-b-2', barColor)
+                )}
+              >
+                <span>{v}</span>
+                <span className="text-[11px] font-sans font-semibold mt-0.5">{RPE_SHORT_RIR[v]}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex gap-2 mt-5">
           <button
             type="button"
             onClick={onSkip}
-            className="flex-1 py-3 rounded text-sm font-semibold text-muted bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] min-h-[52px]"
+            className="flex-1 py-3 btn-ghost text-sm min-h-[52px]"
           >
             Пропустить
           </button>
@@ -115,7 +120,7 @@ export const RpePickerModal: React.FC<RpePickerModalProps> = ({
             }}
             className="flex-[1.4] py-3 text-sm font-bold btn-accent flex items-center justify-center gap-2 min-h-[52px]"
           >
-            <Check className="w-4 h-4" strokeWidth={2} /> Сохранить RPE
+            <Check className="w-4 h-4" strokeWidth={2} aria-hidden="true" /> Сохранить RPE
           </button>
         </div>
       </div>

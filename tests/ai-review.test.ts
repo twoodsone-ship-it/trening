@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
-import { buildAiReviewReport, detectStagnation, AI_REVIEW_PROMPT_TEMPLATE } from '../src/utils/aiReview';
+import { buildAiReviewReport, detectStagnation, AI_REVIEW_PROMPT_TEMPLATE, KEY_COMPOUND_IDS } from '../src/utils/aiReview';
+import { EXERCISE_CATALOG } from '../src/data/exerciseCatalog';
+import { isEquipmentAllowed } from '../src/utils/equipmentMap';
 import { AnalyticsView } from '../src/components/AnalyticsView';
 import { AiReviewModal } from '../src/components/AiReviewModal';
 import type { CompletedWorkout, AppSettings, ProgressionRecommendation } from '../src/types';
@@ -62,6 +64,62 @@ const makeWorkout = (
 
 describe('AI review report generator (aiReview.ts)', () => {
   const FIXED_NOW = new Date('2026-02-15T12:00:00Z').getTime();
+
+  it('reports the duration of completed timed sets even when reps are zero', () => {
+    const plank: CompletedWorkout['exercises'][number] = {
+      exerciseId: 'plank', name: 'Планка', category: 'Core', targetSets: 2, minReps: 0, maxReps: 0, workingWeight: 0,
+      sets: [
+        { setNumber: 1, weight: 0, reps: 0, durationSeconds: 45, completed: true },
+        { setNumber: 2, weight: 0, reps: 0, durationSeconds: 60, completed: false }
+      ],
+      progression: makeProgression(0)
+    };
+    const report = buildAiReviewReport([makeWorkout('timed', FIXED_NOW, 'Core', [plank])], defaultSettings,
+      { period: 'last8', now: FIXED_NOW });
+    expect(report).toMatch(/Планка \[id: plank\].*: 45 с \| план: 2 подх. на время/);
+    expect(report).not.toContain('60 с');
+  });
+
+  it('compares stagnation within each mode and ignores deloads', () => {
+    const appearances = [
+      ['heavy', 90, 'base'], ['light', 70, 'base'], ['heavy', 90, 'base'],
+      ['heavy', 95, 'deload'], ['light', 75, 'base'], ['heavy', 90, 'base'], ['light', 80, 'base']
+    ] as const;
+    const workouts = appearances.map(([dayType, weight, cyclePhase], index) => {
+      return makeWorkout(String(index), FIXED_NOW + index * 86_400_000, 'T', [{
+        exerciseId: 'bench-press', name: 'Жим', category: 'Chest', targetSets: 3, minReps: 8, maxReps: 12, workingWeight: weight,
+        sets: [{ setNumber: 1, weight, reps: 8, completed: true }], progression: makeProgression(weight)
+      }], { dayType, cyclePhase });
+    });
+    expect(detectStagnation(workouts.slice(0, 5))).toEqual([]);
+    expect(detectStagnation(workouts)).toMatchObject([{ exerciseId: 'bench-press', dayType: 'heavy' }]);
+  });
+
+  it('uses existing catalog IDs for compound exercise records', () => {
+    expect([...KEY_COMPOUND_IDS]).toEqual(expect.arrayContaining(['barbell-squat', 'deadlift-conventional', 'incline-db-press']));
+    expect([...KEY_COMPOUND_IDS].every(id => Boolean(EXERCISE_CATALOG[id]))).toBe(true);
+  });
+
+  it('includes template working weights and restricts prompt IDs to the gym profile', () => {
+    const report = buildAiReviewReport([], {
+      ...defaultSettings, activeProgram: { ...defaultSettings.activeProgram!, gymProfile: 'home' }
+    }, {
+      period: 'last8',
+      templates: [{
+        id: 't1', name: 'Дом', description: '', exercises: [{
+          id: 'db-bench-press', name: 'Жим гантелей', category: 'Chest', equipment: 'dumbbell', trackingMode: 'reps',
+          targetSets: 3, minReps: 8, maxReps: 12, weightStep: 2, currentWeight: 20, heavyWeight: 24, lightWeight: 16,
+          restSeconds: 90, history: []
+        }]
+      }]
+    });
+    expect(report).toContain('Жим гантелей [id: db-bench-press]: 20 кг, тяжёлая: 24 кг, лёгкая: 16 кг');
+    expect(report).toContain('только ID из списка допустимых упражнений');
+    const ids = report.split('=== ДОПУСТИМЫЕ ID УПРАЖНЕНИЙ ===\n')[1].split('\n')[0].split(', ');
+    expect(ids).toContain('db-bench-press');
+    expect(ids).not.toContain('bench-press');
+    expect(ids.every(id => EXERCISE_CATALOG[id] && isEquipmentAllowed(EXERCISE_CATALOG[id].equipment, 'home'))).toBe(true);
+  });
 
   it('handles empty history and less than 2 workouts gracefully', () => {
     // 0 workouts

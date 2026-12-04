@@ -5,6 +5,7 @@ import { EXERCISE_CATALOG, FIXED_BARBELL_WEIGHTS_KG } from '../data/exerciseCata
 import { DAY_TYPE_LABELS, isCompoundExercise } from './heavyLight';
 import { isEquipmentAllowed } from './equipmentMap';
 import { isValidCompletedSet } from './sessionValidation';
+import { normalizeCoachAdvice } from './aiCoachAdvice';
 
 export interface AiReviewOptions {
   period: '2w' | '4w' | 'last8';
@@ -21,7 +22,8 @@ export const AI_REVIEW_PROMPT_TEMPLATE = `Ты тренер по силовым 
 5) нужна ли разгрузка;
 6) до трёх уточняющих вопросов ко мне.
 
-Используй только ID из списка допустимых упражнений в полях exerciseId и replaceWithExerciseId. Привязывай правки к текущим шаблонам и предлагай веса, кратные шагу снаряжения. Если данных мало, так и скажи. В конце, отдельным блоком кода json, выдай правки в виде объекта {"programNote":"краткий вывод","deloadAction":"auto|force|skip","exercises":[{"exerciseId":"id","suggestedWeightKg":80,"suggestedSets":4,"suggestedRepRange":"6-8","replaceWithExerciseId":"опционально","comment":"короткий совет клиенту"}]} (или массива таких объектов по упражнениям).`;
+Используй только ID из списка допустимых упражнений в полях exerciseId и replaceWithExerciseId. Привязывай правки к текущим шаблонам и предлагай веса, кратные шагу снаряжения. Если данных мало, так и скажи. В конце, отдельным блоком кода json, выдай правки в виде объекта {"programNote":"краткий вывод","deloadAction":"auto|force|skip","exercises":[{"exerciseId":"id","suggestedWeightKg":80,"suggestedSets":4,"suggestedRepRange":"6-8","replaceWithExerciseId":"опционально","comment":"короткий совет клиенту"}]} (или массива таких объектов по упражнениям).
+Поля heavyWeight, lightWeight и estimated1RM задаются в кг. Для добавления передай {"action":"add","exerciseId":"id","templateId":"id дня","suggestedSets":3,"suggestedRepRange":"8-12"}, для удаления — {"action":"remove","exerciseId":"id","templateId":"id дня"}. Максимум 2 добавления и 2 удаления, в каждом дне оставь минимум одно упражнение.`;
 
 export const EQUIPMENT_NOTES = `=== ОСОБЕННОСТИ СНАРЯЖЕНИЯ В ЗАЛЕ ===
 - Блочные тренажёры (cable): шаг веса 4.5 кг (плиты стека по 10 lbs). Допустимые веса кратны 4.5 кг (18, 22.5, 27, 31.5, 36 кг и т.д.).
@@ -398,9 +400,10 @@ export function buildAiReviewReport(
       if (!EXERCISE_CATALOG[ex.id] && isEquipmentAllowed(ex.equipment, gymProfile)) allowedIds.add(ex.id);
       const heavy = ex.heavyWeight != null ? `, тяжёлая: ${ex.heavyWeight} кг` : '';
       const light = ex.lightWeight != null ? `, лёгкая: ${ex.lightWeight} кг` : '';
-      return `- ${ex.name} [id: ${ex.id}]: ${ex.currentWeight} кг${heavy}${light}`;
+      const estimate = ex.estimated1RM ? `, e1RM: ${ex.estimated1RM} кг` : '';
+      return `- ${ex.name} [id: ${ex.id}]: ${ex.currentWeight} кг${heavy}${light}${estimate}`;
     });
-    return [template.name, ...weights].join('\n');
+    return [`${template.name} [templateId: ${template.id}]`, ...weights].join('\n');
   }).join('\n');
 
   const cycleWeekStr = latestWorkout?.cycleWeek ? `Неделя ${latestWorkout.cycleWeek}` : 'не отслеживается';
@@ -432,6 +435,14 @@ export function buildAiReviewReport(
 
   // 4. Period Records
   const recordsSection = `=== РЕКОРДЫ И 1RM ЗА ПЕРИОД ===\n${buildPeriodRecords(periodWorkouts)}`;
+  const pastAdvice = normalizeCoachAdvice(settings.aiCoachAdvice).filter(advice => advice.appliedAt <= now);
+  const adviceLines = pastAdvice.map((advice, index) => {
+    const until = pastAdvice[index - 1]?.appliedAt ?? now;
+    const after = regularHistory.filter(workout => workout.endTime > advice.appliedAt && workout.endTime <= until);
+    const volume = Math.round(after.reduce((sum, workout) => sum + workout.totalVolumeKg, 0));
+    const outcome = after.length ? `тренировок: ${after.length}, общий тоннаж: ${volume} кг` : 'завершённых тренировок пока нет';
+    return `- ${formatIsoDate(advice.appliedAt)} — ${advice.programNote}\n  После совета: ${outcome}.`;
+  });
 
   // Helper to assemble full prompt given workouts text
   const assemble = (workoutsText: string) => {
@@ -447,6 +458,10 @@ export function buildAiReviewReport(
     parts.push('\n');
     parts.push(EQUIPMENT_NOTES);
     parts.push('\n');
+    if (adviceLines.length) {
+      parts.push(`=== ПРОШЛЫЕ СОВЕТЫ И ТРЕНИРОВКИ ПОСЛЕ НИХ ===\n${adviceLines.join('\n')}`);
+      parts.push('\n');
+    }
     if (templateWeights) {
       parts.push(`=== ТЕКУЩИЕ РАБОЧИЕ ВЕСА ШАБЛОНОВ ===\n${templateWeights}`);
       parts.push('\n');

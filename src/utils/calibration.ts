@@ -266,12 +266,15 @@ export function applyCalibrationToTemplates(
         ...ex,
         weightStep: effectiveStep,
         estimated1RM,
+        estimated1RMUpdatedAt: updatedAt,
         currentWeight: nextWeight,
         manualWeightUpdatedAt: ex.equipment === 'fixed-barbell' || !isModeWeightExempt(ex)
           ? updatedAt
           : ex.manualWeightUpdatedAt,
         heavyWeight: undefined,
-        lightWeight: undefined
+        heavyWeightUpdatedAt: undefined,
+        lightWeight: undefined,
+        lightWeightUpdatedAt: undefined
       };
     })
   }));

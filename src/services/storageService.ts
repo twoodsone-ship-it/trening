@@ -18,6 +18,7 @@ import { sanitizeNumber } from '../utils/workoutMath';
 import { hasNewerManualWeight } from './progressionEngine';
 import { getDefaultWeightStep } from '../utils/equipmentMap';
 import { usesSeparateTemplateWeight } from '../utils/templateWeights';
+import { normalizeCoachAdvice } from '../utils/aiCoachAdvice';
 import {
   calculateSessionEpley1RM,
   isModeWeightExempt,
@@ -107,7 +108,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   currentWeek: 'A',
   heavyLightConfig: normalizeHeavyLightConfig(),
   heavyCompoundOnly: true,
-  separateTemplateWeights: false
+  separateTemplateWeights: false,
+  aiCoachAdvice: []
 };
 const corruptKeys = new Set<string>();
 
@@ -159,6 +161,7 @@ const ALLOWED_IMPORT_SETTINGS_KEYS = new Set<keyof AppSettings>([
   'heavyLightConfig',
   'heavyCompoundOnly',
   'separateTemplateWeights',
+  'aiCoachAdvice',
   'dumbbellStepKg',
   'lastBackupAt',
   'reminderDismissedAt'
@@ -175,6 +178,7 @@ function sanitizeImportedSettings(raw: Record<string, unknown>): AppSettings {
     ...DEFAULT_SETTINGS,
     ...(cleaned as Partial<AppSettings>),
     separateTemplateWeights: cleaned.separateTemplateWeights === true,
+    aiCoachAdvice: normalizeCoachAdvice(cleaned.aiCoachAdvice),
     heavyLightConfig: normalizeHeavyLightConfig((cleaned as Partial<AppSettings>).heavyLightConfig)
   };
 }
@@ -269,8 +273,11 @@ export function migrateExercise(rawEx: any): Exercise {
       : (catalogItem?.defaultWeight ?? 50),
     manualWeightUpdatedAt: Number.isFinite(rawEx.manualWeightUpdatedAt) ? rawEx.manualWeightUpdatedAt : undefined,
     estimated1RM: stored1RM,
+    estimated1RMUpdatedAt: Number.isFinite(rawEx.estimated1RMUpdatedAt) ? rawEx.estimated1RMUpdatedAt : undefined,
     heavyWeight: latestModeWeight('heavy'),
+    heavyWeightUpdatedAt: Number.isFinite(rawEx.heavyWeightUpdatedAt) ? rawEx.heavyWeightUpdatedAt : undefined,
     lightWeight: latestModeWeight('light'),
+    lightWeightUpdatedAt: Number.isFinite(rawEx.lightWeightUpdatedAt) ? rawEx.lightWeightUpdatedAt : undefined,
     restSeconds: Number(rawEx.restSeconds) || catalogItem?.restSeconds || 90,
     trackingMode,
     defaultDurationSeconds: trackingMode === 'duration' ? (Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds || 45) : Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds,
@@ -301,7 +308,8 @@ export function migrateTemplatesList(templates: any[]): WorkoutTemplate[] {
     icon: t.icon || 'Flame',
     weekVariant: t.weekVariant || 'all',
     scheduledDays: Array.isArray(t.scheduledDays) ? t.scheduledDays : undefined,
-    exercises: Array.isArray(t.exercises) ? t.exercises.map(migrateExercise) : []
+    exercises: Array.isArray(t.exercises) ? t.exercises.map(migrateExercise) : [],
+    archivedExercises: Array.isArray(t.archivedExercises) ? t.archivedExercises.map(migrateExercise) : undefined
   }));
 }
 
@@ -510,7 +518,9 @@ function syncExerciseStateFromHistory(exercise: Exercise, allSessions: ExerciseS
   const exempt = isModeWeightExempt(exercise);
 
   if (hasNewerManualWeight(exercise.manualWeightUpdatedAt, allSessions)) return;
-  exercise.estimated1RM = resolveExercise1RM({ ...exercise, estimated1RM: undefined, history: allSessions });
+  if (!hasNewerManualWeight(exercise.estimated1RMUpdatedAt, allSessions)) {
+    exercise.estimated1RM = resolveExercise1RM({ ...exercise, estimated1RM: undefined, history: allSessions });
+  }
 
   const latestWeightFor = (predicate: (s: ExerciseSession) => boolean): number | undefined => {
     const latest = nonDeload.filter(predicate).at(-1);
@@ -518,8 +528,11 @@ function syncExerciseStateFromHistory(exercise: Exercise, allSessions: ExerciseS
     return extractWorkingWeightFromSets(latest.sets || []) ?? (latest.weight ? roundWeight(latest.weight) : undefined);
   };
 
-  exercise.heavyWeight = latestWeightFor(s => s.dayType === 'heavy');
-  exercise.lightWeight = latestWeightFor(s => s.dayType === 'light');
+  for (const mode of ['heavy', 'light'] as const) {
+    if (!hasNewerManualWeight(exercise[`${mode}WeightUpdatedAt`], allSessions.filter(s => s.dayType === mode))) {
+      exercise[`${mode}Weight`] = latestWeightFor(s => s.dayType === mode);
+    }
+  }
 
   const latestNormalWeight = latestWeightFor(s => !s.dayType || exempt);
   if (latestNormalWeight != null) {
@@ -564,6 +577,26 @@ export const storageService = {
       safeSetItem('ironforge_templates_version', TEMPLATES_VERSION);
     }
     return ok;
+  },
+
+  saveAiCoachState(templates: WorkoutTemplate[], program: ActiveProgram | null, settings: AppSettings): boolean {
+    const keys = [STORAGE_KEYS.TEMPLATES, STORAGE_KEYS.SETTINGS, STORAGE_KEYS.ACTIVE_PROGRAM];
+    const previous = keys.map(key => localStorage.getItem(key));
+    try {
+      localStorage.setItem(keys[0], JSON.stringify(templates));
+      localStorage.setItem(keys[1], JSON.stringify({ ...settings, activeProgram: program }));
+      if (program) localStorage.setItem(keys[2], JSON.stringify(program));
+      else localStorage.removeItem(keys[2]);
+      return true;
+    } catch (error) {
+      keys.forEach((key, index) => {
+        const value = previous[index];
+        if (value === null) safeRemoveItem(key);
+        else safeSetItem(key, value);
+      });
+      console.error('Failed to save AI coach changes', error);
+      return false;
+    }
   },
 
   getHistory(): CompletedWorkout[] {
@@ -831,6 +864,7 @@ export const storageService = {
         }
 
         if (matchingExercises.length === 0 && workoutTemplate) {
+          if (workoutTemplate.archivedExercises?.some(exercise => exercise.id === completedEx.exerciseId)) return;
           const catalog = EXERCISE_CATALOG[completedEx.exerciseId];
           const equipment = catalog?.equipment ?? normalizeEquipment(completedEx.equipment, completedEx.name);
           const defaultStep = getDefaultWeightStep(equipment, settings.dumbbellStepKg);
@@ -876,8 +910,9 @@ export const storageService = {
             if (actualWeight != null && (exercise.manualWeightUpdatedAt ?? 0) <= workout.endTime) {
               const weight = roundWeight(actualWeight);
               if (!workout.dayType || exempt) exercise.currentWeight = weight;
-              if (workout.dayType === 'heavy') exercise.heavyWeight = weight;
-              if (workout.dayType === 'light') exercise.lightWeight = weight;
+              if (workout.dayType && (exercise[`${workout.dayType}WeightUpdatedAt`] ?? 0) <= workout.endTime) {
+                exercise[`${workout.dayType}Weight`] = weight;
+              }
             }
           }
 
@@ -939,6 +974,7 @@ export const storageService = {
           ...DEFAULT_SETTINGS,
           ...parsed,
           separateTemplateWeights: parsed?.separateTemplateWeights === true,
+          aiCoachAdvice: normalizeCoachAdvice(parsed?.aiCoachAdvice),
           heavyLightConfig: normalizeHeavyLightConfig(parsed?.heavyLightConfig)
         };
       }

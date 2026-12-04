@@ -20,6 +20,7 @@ import { evaluateDoubleProgression, hasNewerManualWeight } from '../services/pro
 import { getCounterweightDeload } from '../utils/deload';
 import { getDurationTarget } from '../utils/durationProgression';
 import { usesSeparateTemplateWeight } from '../utils/templateWeights';
+import { normalizeCoachAdvice } from '../utils/aiCoachAdvice';
 import { buildProgramTemplates, getEffectiveProgramCycle } from '../data/programBuilder';
 import { createProgressiveWarmupSets, createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
@@ -488,6 +489,7 @@ export function useWorkoutSession() {
   );
 
   const applyAiCoachText = useCallback((rawReplyText: string, selectedIds?: Set<string>): AiCoachApplyResult | null => {
+    if (!selectedIds?.size) return null;
     const parsed = parseAiCoachPayload(rawReplyText);
     if (!parsed) return null;
     const currentTemplates = storageService.getTemplates();
@@ -501,40 +503,44 @@ export function useWorkoutSession() {
       selectedIds
     });
 
-    if (res.appliedCount > 0) {
-      const backups = saveAiCoachBackup({
-        summaryLabel: res.summaryLines.slice(0, 2).join('; ') || `Правки ИИ (${res.appliedCount})`,
-        templates: currentTemplates,
-        program: currentProgram,
-        settings: currentSettings
-      });
-      setAiCoachBackupCount(backups.length);
+    if (!res.appliedCount) return res;
+    const previousBackup = getAiCoachBackups()[0]?.id;
+    const backups = saveAiCoachBackup({
+      summaryLabel: res.summaryLines.slice(0, 2).join('; ') || `Правки ИИ (${res.appliedCount})`,
+      templates: currentTemplates,
+      program: currentProgram,
+      settings: currentSettings
+    });
+    if (!backups.length || backups[0].id === previousBackup) return null;
+    const nextSettings = {
+      ...currentSettings,
+      activeProgram: res.program,
+      aiCoachAdvice: res.programNoteApplied
+        ? normalizeCoachAdvice([{ appliedAt: Date.now(), programNote: res.programNoteApplied }, ...(currentSettings.aiCoachAdvice ?? [])])
+        : currentSettings.aiCoachAdvice
+    };
+    if (!storageService.saveAiCoachState(res.templates, res.program, nextSettings)) {
+      popLatestAiCoachBackup();
+      return null;
     }
-
-    storageService.saveTemplates(res.templates);
+    setAiCoachBackupCount(backups.length);
     setTemplates(res.templates);
-    if (res.program) {
-      storageService.saveActiveProgram(res.program);
-      setActiveProgram(res.program);
-      const nextSettings = { ...currentSettings, activeProgram: res.program };
-      storageService.saveSettings(nextSettings);
-      setSettings(nextSettings);
-    }
+    setActiveProgram(res.program);
+    setSettings(nextSettings);
     return res;
   }, []);
 
   const undoLastAiCoachApply = useCallback((): { restored: boolean; remainingBackups: number; summaryLabel?: string } => {
-    const { restored, remaining } = popLatestAiCoachBackup();
-    setAiCoachBackupCount(remaining.length);
-    if (!restored) {
-      return { restored: false, remainingBackups: remaining.length };
+    const backups = getAiCoachBackups();
+    const restored = backups[0];
+    if (!restored || !storageService.saveAiCoachState(restored.templates, restored.program ?? null, restored.settings)) {
+      return { restored: false, remainingBackups: backups.length };
     }
-    storageService.saveTemplates(restored.templates);
+    const { remaining } = popLatestAiCoachBackup();
+    setAiCoachBackupCount(remaining.length);
     setTemplates(restored.templates);
-    storageService.saveActiveProgram(restored.program ?? null);
     setActiveProgram(restored.program ?? null);
-    storageService.saveSettings(restored.settings);
-    setSettings(restored.settings);
+    setSettings(storageService.getSettings());
     return {
       restored: true,
       remainingBackups: remaining.length,

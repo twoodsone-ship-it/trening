@@ -134,7 +134,7 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
     if (!res) {
       setApplyStatus({
         ok: false,
-        text: 'Не найден JSON-блок от ИИ. Вставьте весь ответ ИИ с массивом или объектом правок.'
+        text: 'Не удалось сохранить изменения и бэкап для отката.'
       });
       return;
     }
@@ -143,11 +143,14 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
     if (res.weightUpdatesCount > 0) parts.push(`весов: ${res.weightUpdatesCount}`);
     if (res.repOrSetUpdatesCount > 0) parts.push(`сетов/повторов: ${res.repOrSetUpdatesCount}`);
     if (res.swappedCount > 0) parts.push(`замен: ${res.swappedCount}`);
+    if (res.addedCount) parts.push(`добавлено: ${res.addedCount}`);
+    if (res.removedCount) parts.push(`удалено: ${res.removedCount}`);
     if (res.deloadUpdated) parts.push('обновлена разгрузка');
     const skippedSuffix = res.skippedCount > 0 ? ` · пропущено: ${res.skippedCount}` : '';
     setApplyStatus({
-      ok: true,
-      text: (parts.length ? `Применено (${parts.join(', ')})` : 'Рекомендации применены к программе') + skippedSuffix
+      ok: res.appliedCount > 0,
+      text: (res.appliedCount === 0 ? 'Выбранные изменения нельзя применить вместе.' :
+        parts.length ? `Применено (${parts.join(', ')})` : 'Рекомендации применены к программе') + skippedSuffix
     });
     setAiReplyInput('');
   };

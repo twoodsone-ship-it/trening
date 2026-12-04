@@ -244,7 +244,7 @@ export function calculateRecommendedModeWeight(
  * Uses the best working-set estimate in the past eight weeks, falling back to older records.
  */
 export function resolveExercise1RM(
-  exercise: Pick<Exercise, 'estimated1RM' | 'history' | 'trackingMode' | 'manualWeightUpdatedAt'>,
+  exercise: Pick<Exercise, 'estimated1RM' | 'history' | 'trackingMode' | 'estimated1RMUpdatedAt'>,
   fallbackHistory?: ExerciseSession[],
   now = Date.now()
 ): number | undefined {
@@ -269,7 +269,7 @@ export function resolveExercise1RM(
   }
 
   const stored = exercise.estimated1RM;
-  const estimate = stored !== undefined && hasNewerManualWeight(exercise.manualWeightUpdatedAt, sessions)
+  const estimate = stored !== undefined && hasNewerManualWeight(exercise.estimated1RMUpdatedAt, sessions)
     ? stored
     : recentBest || allTimeBest || stored;
   return estimate !== undefined && Number.isFinite(estimate) && estimate > 0 ? Math.round(estimate * 10) / 10 : undefined;
@@ -392,17 +392,22 @@ export function buildModeExercisePlan(
   const maxReps = config.maxReps;
   const restSeconds = config.restSeconds;
 
-  if (hasNewerManualWeight(ex.manualWeightUpdatedAt, validHistory)) {
+  const modeStoredWeight = dayType === 'heavy' ? ex.heavyWeight : ex.lightWeight;
+  const modeUpdatedAt = dayType === 'heavy' ? ex.heavyWeightUpdatedAt : ex.lightWeightUpdatedAt;
+  const modeOverride = modeStoredWeight != null && hasNewerManualWeight(modeUpdatedAt, modeHistory);
+  const globalOverride = hasNewerManualWeight(ex.manualWeightUpdatedAt, validHistory);
+  if (modeOverride || globalOverride) {
+    const useMode = modeOverride && (!globalOverride || modeUpdatedAt! >= ex.manualWeightUpdatedAt!);
     const recommendation = evaluateDoubleProgression(
-      targetSets, minReps, maxReps, ex.weightStep, ex.currentWeight, validHistory, readiness, now,
-      { manualWeightUpdatedAt: ex.manualWeightUpdatedAt }
+      targetSets, minReps, maxReps, ex.weightStep, useMode ? modeStoredWeight! : ex.currentWeight,
+      useMode ? modeHistory : validHistory, readiness, now,
+      { manualWeightUpdatedAt: useMode ? modeUpdatedAt : ex.manualWeightUpdatedAt }
     );
     return { targetSets, minReps, maxReps, restSeconds, targetWeight: recommendation.nextWeight, recommendation, previousPerformance };
   }
 
   // Fixed barbells, bodyweight and counterweights use their stored weights by mode.
   if (isModeWeightExempt(ex)) {
-    const modeStoredWeight = dayType === 'heavy' ? ex.heavyWeight : ex.lightWeight;
     const baseWeight = roundWeight(modeStoredWeight ?? ex.currentWeight);
     if (ex.isCounterweight || ex.id === 'chest-dips-machine' || ex.id === 'pull-ups-assisted') {
       const cwHistory = modeHistory;
@@ -522,7 +527,6 @@ export function buildModeExercisePlan(
   }
 
   // Case 3: Mode history exists -> double progression + RPE auto-regulation isolated to this mode
-  const modeStoredWeight = dayType === 'heavy' ? ex.heavyWeight : ex.lightWeight;
   const fallbackModeWeight = e1RM != null && e1RM > 0
     ? calculateRecommendedModeWeight(e1RM, config, ex.weightStep, ex.equipment)
     : ex.currentWeight;

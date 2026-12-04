@@ -92,8 +92,11 @@ export interface Exercise {
   currentWeight: number;
   manualWeightUpdatedAt?: number;
   estimated1RM?: number;
+  estimated1RMUpdatedAt?: number;
   heavyWeight?: number;
+  heavyWeightUpdatedAt?: number;
   lightWeight?: number;
+  lightWeightUpdatedAt?: number;
   restSeconds: number;
   notes?: string;
   coachNote?: string;
@@ -115,6 +118,12 @@ export interface WorkoutTemplate {
   /** Optional day-of-week hint: 0=Sun … 6=Sat */
   scheduledDays?: number[];
   exercises: Exercise[];
+  archivedExercises?: Exercise[];
+}
+
+export interface AiCoachAdvice {
+  appliedAt: number;
+  programNote: string;
 }
 
 export type ProgressionDecision =
@@ -291,6 +300,7 @@ export interface AppSettings {
   /** Keep isolation exercises in hypertrophy rep range (8-12) on heavy days */
   heavyCompoundOnly?: boolean;
   separateTemplateWeights?: boolean;
+  aiCoachAdvice?: AiCoachAdvice[];
   /** Preferred gym dumbbell step (1, 2, or 2.5 kg) for calibration */
   dumbbellStepKg?: 1 | 2 | 2.5;
 }

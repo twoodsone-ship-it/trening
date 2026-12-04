@@ -93,10 +93,10 @@ async function startBrowser() {
         command, run, errors,
         navigate: url => command('Page.navigate', { url }),
         waitFor: (fn, ...args) => eventually(() => run(fn, ...args), `Page condition did not match: ${fn}`),
-        async click(label) {
-          const point = await eventually(() => run(label => {
+        async click(label, selector = 'button') {
+          const point = await eventually(() => run((label, selector) => {
             const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1);
-            const button = Array.from((dialog ?? document).querySelectorAll('button')).find(node =>
+            const button = Array.from((dialog ?? document).querySelectorAll(selector)).find(node =>
               !node.disabled && node.getClientRects().length &&
               (node.getAttribute('aria-label') === label || node.textContent.trim() === label));
             if (!button) return null;
@@ -105,7 +105,7 @@ async function startBrowser() {
             const point = { x: x + width / 2, y: y + height / 2 };
             const hit = document.elementFromPoint(point.x, point.y);
             return hit && button.contains(hit) ? point : null;
-          }, label), `Button unavailable: ${label}`);
+          }, label, selector), `Control unavailable: ${label}`);
           await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
           await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
         }
@@ -174,6 +174,45 @@ async function checkStageOne(page, url) {
   assert.deepEqual(page.errors, []);
 }
 
+async function checkStageTwo(page, url) {
+  await page.run(() => localStorage.removeItem('ironforge_active_session_v1'));
+  await page.navigate(url);
+  const summary = await page.waitFor(() => [...document.querySelectorAll('summary')]
+    .find(node => node.textContent.includes('План, инструменты и журнал'))?.textContent.trim());
+  await page.click(summary, 'summary');
+  await page.click('Вставить JSON');
+  await page.waitFor(() => Boolean(document.querySelector('textarea[aria-label="Ответ ИИ-тренера или JSON-блок"]')));
+  const body = JSON.stringify({
+    programNote: 'Сохраняй ровный темп',
+    exercises: [
+      { exerciseId: 'bench-press', heavyWeight: 62.5 },
+      { action: 'add', exerciseId: 'db-bench-press', templateId: 'a', sets: 3, reps: '8-10' },
+      { action: 'remove', exerciseId: 'plank', templateId: 'a' }
+    ]
+  });
+  await page.run(value => {
+    const box = document.querySelector('textarea[aria-label="Ответ ИИ-тренера или JSON-блок"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, value);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  }, body);
+  await page.waitFor(() => document.body.textContent.includes('Превью изменений (5/5)'));
+  const readPlan = () => page.run(() => JSON.parse(localStorage.getItem('ironforge_templates_v1')));
+  assert.deepEqual((await readPlan())[0].exercises.map(ex => ex.id), ['bench-press', 'plank']);
+  await page.click('Применить (5)');
+  await page.waitFor(() => document.body.textContent.includes('добавлено: 1'));
+  const [updated] = await readPlan();
+  assert.deepEqual(updated.exercises.map(ex => ex.id), ['bench-press', 'db-bench-press']);
+  assert.equal(updated.exercises[0].heavyWeight, 62.5);
+  await page.click('Промт ИИ');
+  await page.waitFor(() => [...document.querySelectorAll('textarea')].some(node => node.value.includes('Сохраняй ровный темп')));
+  await page.click('Вставить ответ');
+  await page.click('Отменить применение');
+  await page.waitFor(() => document.body.textContent.includes('программа восстановлена'));
+  assert.deepEqual((await readPlan())[0].exercises.map(ex => ex.id), ['bench-press', 'plank']);
+  assert.equal(await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).aiCoachAdvice.length), 0);
+  assert.deepEqual(page.errors, []);
+}
+
 const server = await preview({ preview: { host: '127.0.0.1', port: 47133, strictPort: true } });
 try {
   const browser = await startBrowser();
@@ -182,6 +221,8 @@ try {
     try {
       await checkStageOne(page, 'http://127.0.0.1:47133/');
       console.log('Chrome 390×844: program cycle, separate loads and timed progression passed.');
+      await checkStageTwo(page, 'http://127.0.0.1:47133/');
+      console.log('Chrome 390×844: AI preview, add/remove, mode load, note and undo passed.');
     } catch (error) {
       console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
       throw error;

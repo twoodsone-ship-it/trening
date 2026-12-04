@@ -14,10 +14,12 @@ import type {
   WorkoutSet,
   WorkoutTemplate
 } from '../types';
-import { deriveExerciseHistoryFromCompletedWorkouts, storageService } from '../services/storageService';
+import { prepareExerciseForWorkout, storageService } from '../services/storageService';
 import { pluralize } from '../utils/pluralize';
 import { evaluateDoubleProgression, hasNewerManualWeight } from '../services/progressionEngine';
 import { getCounterweightDeload } from '../utils/deload';
+import { getDurationTarget } from '../utils/durationProgression';
+import { usesSeparateTemplateWeight } from '../utils/templateWeights';
 import { buildProgramTemplates, getEffectiveProgramCycle } from '../data/programBuilder';
 import { createProgressiveWarmupSets, createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
@@ -45,7 +47,6 @@ import {
   isCompoundExercise,
   isModeWeightExempt,
   pickNextDayType,
-  resolveExercise1RM,
   roundToExerciseStep
 } from '../utils/heavyLight';
 import {
@@ -67,6 +68,7 @@ export function buildActiveExercises(
   const breakDays = options.breakDays ?? null;
   const applyBreakIntro = Boolean(options.applyBreakIntro);
   return template.exercises.map((ex, exIndex) => {
+    const durationTarget = getDurationTarget(ex, cyclePhase === 'deload');
     const isStrengthReps = ex.trackingMode !== 'duration' && ex.category !== 'Cardio';
     const adjustForIntroBreak = (weight: number) => {
       if (!applyBreakIntro || weight <= 0 || ex.isCounterweight || isModeWeightExempt(ex)) return weight;
@@ -101,7 +103,7 @@ export function buildActiveExercises(
         setNumber: i + 1,
         weight: nextWeight,
         reps: plan.minReps,
-        durationSeconds: ex.trackingMode === 'duration' ? (ex.defaultDurationSeconds || 0) : undefined,
+        durationSeconds: durationTarget,
         rpe: undefined,
         completed: false,
         type: 'working' as const
@@ -164,7 +166,7 @@ export function buildActiveExercises(
           dayType: h.dayType
         })),
         trackingMode: ex.trackingMode || 'reps',
-        defaultDurationSeconds: ex.defaultDurationSeconds,
+        defaultDurationSeconds: durationTarget ?? ex.defaultDurationSeconds,
         cardioIntensity: ex.cardioIntensity,
         isCounterweight: ex.isCounterweight,
         unilateral: ex.unilateral,
@@ -224,7 +226,7 @@ export function buildActiveExercises(
       setNumber: i + 1,
       weight: nextWeight,
       reps: ex.minReps,
-      durationSeconds: ex.trackingMode === 'duration' ? (ex.defaultDurationSeconds || 0) : undefined,
+      durationSeconds: durationTarget,
       rpe: undefined,
       completed: false,
       type: 'working' as const
@@ -280,7 +282,7 @@ export function buildActiveExercises(
         dayType: h.dayType
       })),
       trackingMode: ex.trackingMode || 'reps',
-      defaultDurationSeconds: ex.defaultDurationSeconds,
+      defaultDurationSeconds: durationTarget ?? ex.defaultDurationSeconds,
       cardioIntensity: ex.cardioIntensity,
       isCounterweight: ex.isCounterweight,
       unilateral: ex.unilateral,
@@ -382,24 +384,16 @@ export function useWorkoutSession() {
     workoutOptions: { applyBreakIntro?: boolean } = {}
   ) => {
     setPendingSummary(null);
-    const cycle = activeProgram ? getEffectiveProgramCycle(activeProgram) : null;
+    const cycle = activeProgram ? getEffectiveProgramCycle(activeProgram, history) : null;
     const resolvedDayType = dayType ?? pickNextDayType(activeProgram, history);
     const breakDays = getRecentBreakDays(history);
-    const enrichedTemplate: WorkoutTemplate = history.length > 0
-      ? {
-          ...template,
-          exercises: template.exercises.map(ex => {
-            if (ex.manualWeightUpdatedAt === undefined && (ex.history.length > 0 || (ex.estimated1RM != null && ex.estimated1RM > 0))) return ex;
-            const derived = deriveExerciseHistoryFromCompletedWorkouts(ex.id, history, ex.history);
-            if (derived.length === 0) return ex;
-            return {
-              ...ex,
-              history: derived,
-              estimated1RM: resolveExercise1RM({ ...ex, history: derived })
-            };
-          })
-        }
-      : template;
+    const enrichedTemplate: WorkoutTemplate = {
+      ...template,
+      exercises: template.exercises.map(exercise => {
+        const scope = usesSeparateTemplateWeight(settings, activeProgram, templates, template.id, exercise) ? template.id : undefined;
+        return prepareExerciseForWorkout(exercise, history, scope);
+      })
+    };
 
     setActiveWorkout({
       templateId: template.id,
@@ -425,7 +419,7 @@ export function useWorkoutSession() {
       )
     });
     setIsViewActiveWorkout(true);
-  }, [activeProgram, history, settings.heavyLightConfig, settings.heavyCompoundOnly, settings.barbellWeightKg]);
+  }, [activeProgram, history, templates, settings.heavyLightConfig, settings.heavyCompoundOnly, settings.barbellWeightKg, settings.separateTemplateWeights]);
 
   const startCalibrationWorkout = useCallback((gymOverride?: GymProfile) => {
     setPendingSummary(null);
@@ -462,7 +456,7 @@ export function useWorkoutSession() {
 
   const setDeloadOverride = useCallback((action: 'force' | 'skip' | 'auto') => {
     if (!activeProgram) return;
-    const block = getEffectiveProgramCycle(activeProgram).block;
+    const block = getEffectiveProgramCycle(activeProgram, history).block;
     const nextProgram: ActiveProgram = action === 'auto'
       ? { ...activeProgram, deloadOverride: undefined, deloadOverrideBlock: undefined }
       : { ...activeProgram, deloadOverride: action, deloadOverrideBlock: block };
@@ -472,7 +466,7 @@ export function useWorkoutSession() {
     const nextSettings = { ...currentSettings, activeProgram: nextProgram };
     storageService.saveSettings(nextSettings);
     setSettings(nextSettings);
-  }, [activeProgram]);
+  }, [activeProgram, history]);
 
   const previewAiCoachText = useCallback(
     (rawReplyText: string): { preview: AiCoachPreviewResult | null; error: string | null } => {
@@ -483,7 +477,7 @@ export function useWorkoutSession() {
       const currentTemplates = storageService.getTemplates();
       const currentProgram = storageService.getActiveProgram();
       const currentSettings = storageService.getSettings();
-      const block = currentProgram ? getEffectiveProgramCycle(currentProgram).block : 1;
+      const block = currentProgram ? getEffectiveProgramCycle(currentProgram, storageService.getHistory()).block : 1;
       const preview = buildAiCoachPreview(currentTemplates, currentProgram, parsed.payload, {
         gymProfile: currentProgram?.gymProfile || currentSettings.gymProfile || 'full',
         currentCycleBlock: block
@@ -499,7 +493,7 @@ export function useWorkoutSession() {
     const currentTemplates = storageService.getTemplates();
     const currentProgram = storageService.getActiveProgram();
     const currentSettings = storageService.getSettings();
-    const block = currentProgram ? getEffectiveProgramCycle(currentProgram).block : 1;
+    const block = currentProgram ? getEffectiveProgramCycle(currentProgram, storageService.getHistory()).block : 1;
     const gymProfile = currentProgram?.gymProfile || currentSettings.gymProfile || 'full';
     const res = applyAiCoachRecommendations(currentTemplates, currentProgram, parsed, {
       currentCycleBlock: block,

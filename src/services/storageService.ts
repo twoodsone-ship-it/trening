@@ -17,6 +17,7 @@ import { roundWeight } from '../utils/roundWeight';
 import { sanitizeNumber } from '../utils/workoutMath';
 import { hasNewerManualWeight } from './progressionEngine';
 import { getDefaultWeightStep } from '../utils/equipmentMap';
+import { usesSeparateTemplateWeight } from '../utils/templateWeights';
 import {
   calculateSessionEpley1RM,
   isModeWeightExempt,
@@ -105,7 +106,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   currentWeek: 'A',
   heavyLightConfig: normalizeHeavyLightConfig(),
-  heavyCompoundOnly: true
+  heavyCompoundOnly: true,
+  separateTemplateWeights: false
 };
 const corruptKeys = new Set<string>();
 
@@ -156,6 +158,7 @@ const ALLOWED_IMPORT_SETTINGS_KEYS = new Set<keyof AppSettings>([
   'activeProgram',
   'heavyLightConfig',
   'heavyCompoundOnly',
+  'separateTemplateWeights',
   'dumbbellStepKg',
   'lastBackupAt',
   'reminderDismissedAt'
@@ -171,6 +174,7 @@ function sanitizeImportedSettings(raw: Record<string, unknown>): AppSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...(cleaned as Partial<AppSettings>),
+    separateTemplateWeights: cleaned.separateTemplateWeights === true,
     heavyLightConfig: normalizeHeavyLightConfig((cleaned as Partial<AppSettings>).heavyLightConfig)
   };
 }
@@ -384,7 +388,8 @@ export function extractWorkingWeightFromSets(
 export function deriveExerciseHistoryFromCompletedWorkouts(
   exerciseId: string,
   history: CompletedWorkout[],
-  templateSessions?: ExerciseSession[]
+  templateSessions?: ExerciseSession[],
+  templateId?: string
 ): ExerciseSession[] {
   const result: ExerciseSession[] = [];
   const historyWorkoutIds = new Set<string>();
@@ -392,7 +397,7 @@ export function deriveExerciseHistoryFromCompletedWorkouts(
   const sortedHistory = [...history].sort((a, b) => a.endTime - b.endTime);
   for (const workout of sortedHistory) {
     historyWorkoutIds.add(workout.id);
-    if (workout.workoutMode === 'calibration') continue;
+    if (workout.workoutMode === 'calibration' || (templateId && workout.templateId !== templateId)) continue;
     const completedEx = workout.exercises.find(e => e.exerciseId === exerciseId);
     if (!completedEx || !hasValidCompletedSet(completedEx)) continue;
 
@@ -404,6 +409,8 @@ export function deriveExerciseHistoryFromCompletedWorkouts(
     result.push({
       id: 'derived-' + workout.id + '-' + completedEx.exerciseId,
       workoutId: workout.id,
+      templateId: workout.templateId,
+      targetDurationSeconds: completedEx.targetDurationSeconds,
       date: new Date(workout.endTime).toISOString(),
       targetSets: completedEx.targetSets,
       minReps: completedEx.minReps,
@@ -422,7 +429,7 @@ export function deriveExerciseHistoryFromCompletedWorkouts(
 
   if (templateSessions && templateSessions.length > 0) {
     for (const session of templateSessions) {
-      if (!isValidExerciseSession(session)) continue;
+      if (!isValidExerciseSession(session) || (templateId && session.templateId !== templateId)) continue;
       if (!session.workoutId || !historyWorkoutIds.has(session.workoutId)) {
         result.push(session);
       }
@@ -498,21 +505,12 @@ export function partitionRawHistory(raw: string | null): { valid: CompletedWorko
   }
 }
 
-function syncExerciseStateFromHistory(exercise: Exercise, allHistory: CompletedWorkout[]): void {
-  const allSessions = deriveExerciseHistoryFromCompletedWorkouts(exercise.id, allHistory, exercise.history);
+function syncExerciseStateFromHistory(exercise: Exercise, allSessions: ExerciseSession[]): void {
   const nonDeload = allSessions.filter(s => s.phase !== 'deload' && s.progressionNote !== 'Разгрузочная неделя');
   const exempt = isModeWeightExempt(exercise);
 
-  let best1RM = 0;
-  for (const s of nonDeload) {
-    const fromSets = Array.isArray(s.sets) && s.sets.length > 0
-      ? calculateSessionEpley1RM(s.sets, exercise.trackingMode)
-      : 0;
-    const candidate = fromSets > 0 ? fromSets : (s.estimated1RM || 0);
-    if (candidate > best1RM) best1RM = candidate;
-  }
-  exercise.estimated1RM = best1RM > 0 ? Math.round(best1RM * 10) / 10 : undefined;
   if (hasNewerManualWeight(exercise.manualWeightUpdatedAt, allSessions)) return;
+  exercise.estimated1RM = resolveExercise1RM({ ...exercise, estimated1RM: undefined, history: allSessions });
 
   const latestWeightFor = (predicate: (s: ExerciseSession) => boolean): number | undefined => {
     const latest = nonDeload.filter(predicate).at(-1);
@@ -529,9 +527,17 @@ function syncExerciseStateFromHistory(exercise: Exercise, allHistory: CompletedW
   }
 }
 
+export function prepareExerciseForWorkout(exercise: Exercise, history: CompletedWorkout[], templateId?: string): Exercise {
+  const sessions = deriveExerciseHistoryFromCompletedWorkouts(exercise.id, history, exercise.history, templateId);
+  if (!sessions.length) return templateId ? { ...exercise, history: [] } : exercise;
+  const prepared = { ...exercise, history: sessions };
+  syncExerciseStateFromHistory(prepared, sessions);
+  return prepared;
+}
+
 export const storageService = {
-  deriveExerciseHistory(exerciseId: string, templateSessions?: ExerciseSession[]): ExerciseSession[] {
-    return deriveExerciseHistoryFromCompletedWorkouts(exerciseId, this.getHistory(), templateSessions);
+  deriveExerciseHistory(exerciseId: string, templateSessions?: ExerciseSession[], templateId?: string): ExerciseSession[] {
+    return deriveExerciseHistoryFromCompletedWorkouts(exerciseId, this.getHistory(), templateSessions, templateId);
   },
 
   getTemplates(): WorkoutTemplate[] {
@@ -636,8 +642,12 @@ export const storageService = {
     nextHistory[workoutIndex] = updatedWorkout;
 
     const templates = this.getTemplates();
+    const settings = this.getSettings();
+    const program = this.getActiveProgram();
     templates.forEach(template => {
       template.exercises.forEach(exercise => {
+        const scope = usesSeparateTemplateWeight(settings, program, templates, template.id, exercise) ? template.id : undefined;
+        if (scope && scope !== updatedWorkout.templateId) return;
         const matchingSession = exercise.history.find(s => s.workoutId === id);
         const updatedEx = updatedWorkout.exercises.find(e => e.exerciseId === exercise.id);
 
@@ -657,7 +667,7 @@ export const storageService = {
               matchingSession.totalDurationSeconds = totalDuration || undefined;
               matchingSession.estimated1RM = maxSet1RM;
             }
-            syncExerciseStateFromHistory(exercise, nextHistory);
+            syncExerciseStateFromHistory(exercise, deriveExerciseHistoryFromCompletedWorkouts(exercise.id, nextHistory, exercise.history, scope));
           }
         } else if (updatedEx && hasValidCompletedSet(updatedEx)) {
           const workingSets = updatedEx.sets.filter(s => isValidCompletedSet(s, updatedEx.trackingMode));
@@ -668,6 +678,8 @@ export const storageService = {
           exercise.history.push({
             id: 'h-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
             workoutId: updatedWorkout.id,
+            templateId: updatedWorkout.templateId,
+            targetDurationSeconds: updatedEx.targetDurationSeconds,
             date: new Date(updatedWorkout.endTime).toISOString(),
             targetSets: updatedEx.targetSets,
             minReps: updatedEx.minReps,
@@ -683,7 +695,7 @@ export const storageService = {
             decision: updatedWorkout.cyclePhase === 'deload' ? undefined : updatedEx.progression?.decision
           });
           exercise.history.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-          syncExerciseStateFromHistory(exercise, nextHistory);
+          syncExerciseStateFromHistory(exercise, deriveExerciseHistoryFromCompletedWorkouts(exercise.id, nextHistory, exercise.history, scope));
         }
       });
     });
@@ -719,13 +731,16 @@ export const storageService = {
 
     const nextHistory = history.filter(w => w.id !== id);
     const templates = this.getTemplates();
+    const settings = this.getSettings();
+    const program = this.getActiveProgram();
 
     templates.forEach(template => {
       template.exercises.forEach(exercise => {
+        const scope = usesSeparateTemplateWeight(settings, program, templates, template.id, exercise) ? template.id : undefined;
         const hasSession = exercise.history.some(s => s.workoutId === id);
         if (hasSession) {
           exercise.history = exercise.history.filter(s => s.workoutId !== id);
-          syncExerciseStateFromHistory(exercise, nextHistory);
+          syncExerciseStateFromHistory(exercise, deriveExerciseHistoryFromCompletedWorkouts(exercise.id, nextHistory, exercise.history, scope));
         }
       });
     });
@@ -765,6 +780,8 @@ export const storageService = {
     history.unshift(recordedWorkout);
     let templates = this.getTemplates();
     const workoutTemplate = templates.find(t => t.id === workout.templateId);
+    const settings = this.getSettings();
+    const currentProg = this.getActiveProgram();
     if (workout.workoutMode === 'calibration' && templates.length) {
       const calibrationInputs: CalibrationInput[] = [];
       recordedWorkout.exercises.forEach(completedEx => {
@@ -792,7 +809,7 @@ export const storageService = {
       if (calibrationInputs.length > 0) {
         templates = applyCalibrationToTemplates(templates, calibrationInputs, {
           overwriteExisting: false,
-          dumbbellStepKg: this.getSettings().dumbbellStepKg
+          dumbbellStepKg: settings.dumbbellStepKg
         }).templates;
       }
     } else if (templates.length) {
@@ -800,7 +817,12 @@ export const storageService = {
         if (!hasValidCompletedSet(completedEx)) return;
 
         const matchingExercises: Exercise[] = [];
+        const source = workoutTemplate?.exercises.find(exercise => exercise.id === completedEx.exerciseId) ?? {
+          id: completedEx.exerciseId, minReps: completedEx.minReps, maxReps: completedEx.maxReps
+        };
+        const separate = usesSeparateTemplateWeight(settings, currentProg, templates, workout.templateId, source);
         for (const template of templates) {
+          if (separate && template !== workoutTemplate) continue;
           for (const candidate of template.exercises) {
             if (candidate.id === completedEx.exerciseId) {
               matchingExercises.push(candidate);
@@ -811,7 +833,7 @@ export const storageService = {
         if (matchingExercises.length === 0 && workoutTemplate) {
           const catalog = EXERCISE_CATALOG[completedEx.exerciseId];
           const equipment = catalog?.equipment ?? normalizeEquipment(completedEx.equipment, completedEx.name);
-          const defaultStep = getDefaultWeightStep(equipment, this.getSettings().dumbbellStepKg);
+          const defaultStep = getDefaultWeightStep(equipment, settings.dumbbellStepKg);
           const weightStep = completedEx.trackingMode === 'duration' || completedEx.trackingMode === 'distance'
             ? completedEx.weightStep ?? 0
             : completedEx.weightStep || defaultStep;
@@ -851,9 +873,6 @@ export const storageService = {
         matchingExercises.forEach((exercise, idx) => {
           const exempt = isModeWeightExempt(exercise);
           if (workout.cyclePhase !== 'deload') {
-            if (maxSet1RM > 0 && exercise.trackingMode !== 'duration' && exercise.category !== 'Cardio') {
-              exercise.estimated1RM = Math.max(exercise.estimated1RM || 0, maxSet1RM);
-            }
             if (actualWeight != null && (exercise.manualWeightUpdatedAt ?? 0) <= workout.endTime) {
               const weight = roundWeight(actualWeight);
               if (!workout.dayType || exempt) exercise.currentWeight = weight;
@@ -865,6 +884,8 @@ export const storageService = {
           exercise.history.push({
             id: 'h-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).substring(2, 6),
             workoutId: workout.id,
+            templateId: workout.templateId,
+            targetDurationSeconds: completedEx.targetDurationSeconds,
             date: new Date(workout.endTime).toISOString(),
             targetSets: completedEx.targetSets,
             minReps: completedEx.minReps,
@@ -879,11 +900,14 @@ export const storageService = {
             dayType: workout.dayType,
             decision: workout.cyclePhase === 'deload' ? undefined : completedEx.progression.decision
           });
+          if (maxSet1RM > 0 && workout.cyclePhase !== 'deload') {
+            const sessions = deriveExerciseHistoryFromCompletedWorkouts(exercise.id, history, exercise.history, separate ? workout.templateId : undefined);
+            exercise.estimated1RM = resolveExercise1RM({ ...exercise, history: sessions });
+          }
         });
       });
     }
     compactTemplatesExerciseHistory(templates, history);
-    const currentProg = this.getActiveProgram();
     const updatedProg = workout.workoutMode !== 'calibration'
       ? trackProgramSwaps(currentProg, recordedWorkout.exercises)
       : currentProg;
@@ -914,6 +938,7 @@ export const storageService = {
         return {
           ...DEFAULT_SETTINGS,
           ...parsed,
+          separateTemplateWeights: parsed?.separateTemplateWeights === true,
           heavyLightConfig: normalizeHeavyLightConfig(parsed?.heavyLightConfig)
         };
       }

@@ -16,6 +16,8 @@ import type {
 import { soundService, wakeLockService } from '../services/audioService';
 import { calculateVolume, evaluateDoubleProgression } from '../services/progressionEngine';
 import { getCounterweightDeload } from '../utils/deload';
+import { getDurationTarget } from '../utils/durationProgression';
+import { usesSeparateTemplateWeight } from '../utils/templateWeights';
 import { storageService } from '../services/storageService';
 import type { CatalogExerciseItem } from '../data/exerciseCatalog';
 import { buildModeExercisePlan, isCompoundExercise, isModeWeightExempt, roundToExerciseStep } from '../utils/heavyLight';
@@ -411,13 +413,14 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   };
 
   const resolveCatalogExercisePlan = (newCatalogEx: CatalogExerciseItem) => {
-    const existingTemplateEx = storageService
-      .getTemplates()
-      .flatMap(t => t.exercises)
-      .find(ex => ex.id === newCatalogEx.id);
-    const derivedHistory = storageService.deriveExerciseHistory(newCatalogEx.id, existingTemplateEx?.history);
+    const templates = storageService.getTemplates();
+    const localExercise = templates.find(template => template.id === templateId)?.exercises.find(ex => ex.id === newCatalogEx.id);
+    const scope = localExercise && usesSeparateTemplateWeight(settings, settings.activeProgram, templates, templateId, localExercise)
+      ? templateId : undefined;
+    const existingTemplateEx = localExercise ?? templates.flatMap(t => t.exercises).find(ex => ex.id === newCatalogEx.id);
+    const derivedHistory = storageService.deriveExerciseHistory(newCatalogEx.id, existingTemplateEx?.history, scope);
     const templateEx: Exercise = existingTemplateEx
-      ? { ...existingTemplateEx, history: derivedHistory.length ? derivedHistory : existingTemplateEx.history }
+      ? { ...existingTemplateEx, history: scope || derivedHistory.length ? derivedHistory : existingTemplateEx.history }
       : {
           id: newCatalogEx.id,
           name: newCatalogEx.name,
@@ -445,6 +448,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     };
 
     const isStrengthReps = (baseEx.trackingMode || 'reps') === 'reps' && baseEx.category !== 'Cardio';
+    const durationTarget = getDurationTarget(baseEx, cyclePhase === 'deload');
     const applySleepReduction = (sets: number) =>
       readiness === 'sleep_deprived' && cyclePhase !== 'deload' && isStrengthReps && sets >= 3
         ? Math.max(2, sets - 1)
@@ -478,7 +482,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         recommendation: { ...plan.recommendation, nextWeight: targetWeight },
         previousPerformance: plan.previousPerformance,
         isCounterweight: baseEx.isCounterweight,
-        unilateral: baseEx.unilateral
+        unilateral: baseEx.unilateral,
+        durationTarget
       };
     }
 
@@ -506,7 +511,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       recommendation: { ...recommendation, nextWeight: targetWeight },
       previousPerformance: undefined,
       isCounterweight: baseEx.isCounterweight,
-      unilateral: baseEx.unilateral
+      unilateral: baseEx.unilateral,
+      durationTarget
     };
   };
 
@@ -525,7 +531,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           setNumber: i + 1,
           weight: existing.completed ? existing.weight : resolved.targetWeight,
           reps: existing.completed ? existing.reps : resolved.minReps,
-          durationSeconds: existing.completed ? existing.durationSeconds : newCatalogEx.defaultDurationSeconds,
+          durationSeconds: existing.completed ? existing.durationSeconds : resolved.durationTarget,
           rpe: existing.rpe,
           completed: existing.completed,
           type: existing.type || 'working',
@@ -537,6 +543,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         setNumber: i + 1,
         weight: resolved.targetWeight,
         reps: resolved.minReps,
+        durationSeconds: resolved.durationTarget,
         rpe: undefined,
         completed: false,
         type: 'working' as const
@@ -580,7 +587,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         targetWeight: resolved.targetWeight,
         restSeconds: resolved.restSeconds,
         trackingMode: newCatalogEx.trackingMode || 'reps',
-        defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
+        defaultDurationSeconds: resolved.durationTarget,
         cardioIntensity: newCatalogEx.cardioIntensity,
         isCounterweight: resolved.isCounterweight,
         unilateral: resolved.unilateral,
@@ -615,7 +622,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       targetWeight: resolved.targetWeight,
       restSeconds: resolved.restSeconds,
       trackingMode: newCatalogEx.trackingMode || 'reps',
-      defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
+      defaultDurationSeconds: resolved.durationTarget,
       cardioIntensity: newCatalogEx.cardioIntensity,
       isCounterweight: resolved.isCounterweight,
       unilateral: resolved.unilateral,
@@ -633,7 +640,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           setNumber: i + 1,
           weight: resolved.targetWeight,
           reps: resolved.minReps,
-          durationSeconds: newCatalogEx.trackingMode === 'duration' ? newCatalogEx.defaultDurationSeconds : undefined,
+          durationSeconds: resolved.durationTarget,
           rpe: undefined,
           completed: false,
           type: 'working' as const
@@ -675,6 +682,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         maxReps: ex.maxReps,
         workingWeight,
         trackingMode: ex.trackingMode || 'reps',
+        targetDurationSeconds: ex.trackingMode === 'duration' ? ex.defaultDurationSeconds : undefined,
         discomfort: ex.discomfort,
         discomfortNote: ex.discomfortNote,
         swappedFromId: ex.swappedFromId,

@@ -19,6 +19,7 @@ import {
 import { pluralize } from './pluralize';
 import { roundWeight } from './roundWeight';
 import { isValidCompletedSet, isValidExerciseSession, type SetLike } from './sessionValidation';
+import { estimate1RM } from './estimate1RM';
 
 export const HEAVY_LIGHT_BOUNDS = {
   heavy: {
@@ -169,20 +170,6 @@ export function normalizeHeavyLightConfig(
 }
 
 /**
- * Epley 1RM formula: weight * (1 + reps / 30).
- * For 1 rep, returns the lifted weight directly.
- */
-export function calculateEpley1RM(weight: number, reps: number): number {
-  if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) {
-    return 0;
-  }
-  if (reps === 1) {
-    return Math.round(weight * 10) / 10;
-  }
-  return Math.round(weight * (1 + reps / 30) * 10) / 10;
-}
-
-/**
  * Computes the best Epley e1RM across completed working sets (excluding warmups and dropsets).
  */
 export function calculateSessionEpley1RM(
@@ -196,7 +183,7 @@ export function calculateSessionEpley1RM(
   for (const s of sets) {
     if (!isValidCompletedSet(s, trackingMode)) continue;
     if (s.type === 'dropset') continue;
-    const est = calculateEpley1RM(s.weight ?? 0, s.reps ?? 0);
+    const est = estimate1RM(s.weight ?? 0, s.reps ?? 0);
     if (est > max1RM) max1RM = est;
   }
   return Math.round(max1RM * 10) / 10;
@@ -254,22 +241,19 @@ export function calculateRecommendedModeWeight(
 }
 
 /**
- * Resolves stored or derived Epley e1RM for an exercise across non-deload valid sessions.
+ * Uses the best working-set estimate in the past eight weeks, falling back to older records.
  */
 export function resolveExercise1RM(
-  exercise: Pick<Exercise, 'estimated1RM' | 'history' | 'trackingMode'>,
-  fallbackHistory?: ExerciseSession[]
+  exercise: Pick<Exercise, 'estimated1RM' | 'history' | 'trackingMode' | 'manualWeightUpdatedAt'>,
+  fallbackHistory?: ExerciseSession[],
+  now = Date.now()
 ): number | undefined {
-  if (
-    typeof exercise.estimated1RM === 'number' &&
-    Number.isFinite(exercise.estimated1RM) &&
-    exercise.estimated1RM > 0
-  ) {
-    return Math.round(exercise.estimated1RM * 10) / 10;
-  }
+  if (exercise.trackingMode === 'duration' || exercise.trackingMode === 'distance') return undefined;
 
   const sessions = exercise.history?.length ? exercise.history : (fallbackHistory ?? []);
-  let best = 0;
+  let allTimeBest = 0;
+  let recentBest = 0;
+  const cutoff = now - 8 * 7 * 86400000;
   for (const session of sessions) {
     if (!isValidExerciseSession(session)) continue;
     if (session.phase === 'deload' || session.progressionNote === 'Разгрузочная неделя') continue;
@@ -279,10 +263,16 @@ export function resolveExercise1RM(
     const candidate = fromSets > 0
       ? fromSets
       : (typeof session.estimated1RM === 'number' && Number.isFinite(session.estimated1RM) ? session.estimated1RM : 0);
-    if (candidate > best) best = candidate;
+    allTimeBest = Math.max(allTimeBest, candidate);
+    const timestamp = Date.parse(session.date);
+    if (timestamp >= cutoff && timestamp <= now) recentBest = Math.max(recentBest, candidate);
   }
 
-  return best > 0 ? Math.round(best * 10) / 10 : undefined;
+  const stored = exercise.estimated1RM;
+  const estimate = stored !== undefined && hasNewerManualWeight(exercise.manualWeightUpdatedAt, sessions)
+    ? stored
+    : recentBest || allTimeBest || stored;
+  return estimate !== undefined && Number.isFinite(estimate) && estimate > 0 ? Math.round(estimate * 10) / 10 : undefined;
 }
 
 /**
@@ -465,7 +455,7 @@ export function buildModeExercisePlan(
     };
   }
 
-  const e1RM = resolveExercise1RM(ex, fallbackHistory);
+  const e1RM = resolveExercise1RM(ex, fallbackHistory, now.getTime());
   const hasHistory = validHistory.length > 0 || (e1RM != null && e1RM > 0);
 
   // Case 1: No history for this exercise -> use last used weight without inventing a percentage

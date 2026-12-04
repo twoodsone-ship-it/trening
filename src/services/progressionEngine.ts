@@ -18,29 +18,7 @@ export function hasNewerManualWeight(updatedAt: number | undefined, history: Exe
   return !history.some(session => isValidExerciseSession(session) && Date.parse(session.date) >= updatedAt);
 }
 
-/**
- * Calculates Estimated One Rep Max (1RM) using Epley and Brzycki equations.
- * For high repetitions (r > 15), Brzycki formula becomes non-linear and approaches
- * division-by-zero (r >= 37). To prevent Infinity / NaN, exclusively Epley formula
- * is used for r > 15.
- */
-export function calculate1RM(weight: number, reps: number): number {
-  if (!Number.isFinite(weight) || !Number.isFinite(reps) || reps <= 0 || weight <= 0) return 0;
-  if (reps === 1) return weight;
-  
-  // Epley formula: w * (1 + r / 30)
-  const epley = weight * (1 + reps / 30);
-  
-  // Guard: if r > 15, use exclusively Epley to avoid distortion and division-by-zero
-  if (reps > 15) {
-    return Math.round(epley * 10) / 10;
-  }
-  
-  // Brzycki formula for r <= 15: w * (36 / (37 - r))
-  const brzycki = weight * (36 / (37 - reps));
-  const estimated = (epley + brzycki) / 2;
-  return Math.round(estimated * 10) / 10;
-}
+export { estimate1RM as calculate1RM } from '../utils/estimate1RM';
 
 /**
  * Calculates total volume tonnage (sum of weight * reps for completed sets).

@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { X, History, Settings2, Zap } from 'lucide-react';
 import { Exercise } from '../types';
-import { evaluateDoubleProgression, calculate1RM } from '../services/progressionEngine';
+import { evaluateDoubleProgression } from '../services/progressionEngine';
+import { estimate1RM } from '../utils/estimate1RM';
 import { storageService, deriveExerciseHistoryFromCompletedWorkouts } from '../services/storageService';
 import { cn } from '../utils/cn';
 import { pluralize } from '../utils/pluralize';
@@ -80,7 +81,7 @@ export const ExerciseProgressionModal: React.FC<ExerciseProgressionModalProps> =
 
   const maxOneRM = historyPoints.length > 0
     ? Math.max(...historyPoints.map(p => p.oneRM), 1)
-    : calculate1RM(exercise.currentWeight, exercise.maxReps);
+    : estimate1RM(exercise.currentWeight, exercise.maxReps);
 
   const badgeTone =
     recommendation.badgeColor === 'emerald'
@@ -208,7 +209,7 @@ export const ExerciseProgressionModal: React.FC<ExerciseProgressionModalProps> =
                   <span className="text-xs font-mono font-bold text-accent tabular-nums">
                     ~{exercise.estimated1RM && exercise.estimated1RM > 0
                       ? exercise.estimated1RM
-                      : Math.round(calculate1RM(exercise.currentWeight, exercise.minReps))} кг
+                      : Math.round(estimate1RM(exercise.currentWeight, exercise.minReps))} кг
                   </span>
                 </div>
 

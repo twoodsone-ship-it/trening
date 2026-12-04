@@ -129,7 +129,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
   }, [history.length, settings.lastBackupAt, settings.reminderDismissedAt]);
   const goalMeta = PROGRAM_GOALS.find(g => g.id === activeProgram?.goal);
-  const cycle = activeProgram ? getEffectiveProgramCycle(activeProgram) : null;
+  const cycle = activeProgram ? getEffectiveProgramCycle(activeProgram, history) : null;
   const breakDays = useMemo(() => getRecentBreakDays(history), [history]);
   const frequentSwap = useMemo(() => getFrequentSwapSuggestion(activeProgram, templates), [activeProgram, templates]);
   const programHistory = useMemo(() => {

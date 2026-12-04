@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Activity, Award, Clock, Dumbbell, Share2, Target, TrendingUp, Zap } from 'lucide-react';
 import type { CompletedWorkout } from '../types';
-import { calculate1RM } from '../services/progressionEngine';
+import { estimate1RM } from '../utils/estimate1RM';
 import { calculateCalibrated1RM } from '../utils/calibration';
 import { shareWorkoutSummary } from '../utils/healthExport';
 import { soundService } from '../services/audioService';
@@ -60,7 +60,7 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
         .flatMap(pe => pe.sets.filter(s => s.reps > 0 && s.weight > 0 && !s.isWarmup && s.type !== 'warmup'));
 
       const priorBest1RM = priorAllSets.reduce(
-        (best, s) => Math.max(best, calculate1RM(s.weight, s.reps)),
+        (best, s) => Math.max(best, estimate1RM(s.weight, s.reps)),
         0
       );
 
@@ -70,7 +70,7 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
         if (s.reps <= 0 || s.weight <= 0 || s.isWarmup || s.type === 'warmup') return;
         const est = isCalibration
           ? calculateCalibrated1RM(s.weight, s.reps, s.rpe)
-          : calculate1RM(s.weight, s.reps);
+          : estimate1RM(s.weight, s.reps);
         const best = hits.find(h => h.name === ex.name);
         if (!best || est > best.est1RM) {
           const entry = {

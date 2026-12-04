@@ -9,7 +9,7 @@ import {
   BarChart3
 } from 'lucide-react';
 import { CompletedWorkout, WorkoutTemplate } from '../types';
-import { calculate1RM } from '../services/progressionEngine';
+import { estimate1RM } from '../utils/estimate1RM';
 import { calculateStreak, workoutsThisWeek } from '../utils/streak';
 import { computeWeeklyMuscleVolume } from '../utils/muscleBalance';
 import { storageService } from '../services/storageService';
@@ -179,7 +179,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       workout.exercises.forEach(ex => {
         ex.sets.forEach(set => {
           if (set.reps <= 0 || set.weight <= 0 || set.isWarmup || set.type === 'warmup' || ex.category === 'Cardio') return;
-          const est1RM = calculate1RM(set.weight, set.reps);
+          const est1RM = estimate1RM(set.weight, set.reps);
           const existing = prMap.get(ex.name);
 
           if (!existing || est1RM > existing.max1RM) {

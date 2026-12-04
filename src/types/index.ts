@@ -56,6 +56,7 @@ export interface SetHistoryEntry {
 export interface ExerciseSession {
   id: string;
   workoutId: string;
+  templateId?: string;
   date: string;
   targetSets: number;
   minReps: number;
@@ -68,6 +69,7 @@ export interface ExerciseSession {
   decision?: ProgressionDecision;
   totalVolume: number;
   totalDurationSeconds?: number;
+  targetDurationSeconds?: number;
   estimated1RM: number;
 }
 
@@ -218,6 +220,7 @@ export interface CompletedWorkout {
     maxReps: number;
     workingWeight: number;
     trackingMode?: 'reps' | 'duration' | 'distance';
+    targetDurationSeconds?: number;
     categoryAdjusted?: boolean;
     discomfort?: boolean;
     discomfortNote?: string;
@@ -287,6 +290,7 @@ export interface AppSettings {
   heavyLightConfig?: HeavyLightConfig;
   /** Keep isolation exercises in hypertrophy rep range (8-12) on heavy days */
   heavyCompoundOnly?: boolean;
+  separateTemplateWeights?: boolean;
   /** Preferred gym dumbbell step (1, 2, or 2.5 kg) for calibration */
   dumbbellStepKg?: 1 | 2 | 2.5;
 }

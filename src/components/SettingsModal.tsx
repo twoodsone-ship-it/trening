@@ -337,6 +337,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
+              <div className="flex items-center justify-between p-3.5 gap-3">
+                <div>
+                  <span className="font-semibold text-sm text-forge-text block">Раздельные веса по дням</span>
+                  <span className="text-xs text-muted">Для разных диапазонов повторений в сплитах на 5–6 дней</span>
+                </div>
+                {renderToggle(
+                  settings.separateTemplateWeights === true,
+                  () => onUpdateSettings({ ...settings, separateTemplateWeights: !settings.separateTemplateWeights }),
+                  'Раздельные веса по дням'
+                )}
+              </div>
+
               <div className="p-3.5 space-y-2.5">
                 {settings.activeProgram && (
                   <div className="flex items-center justify-between gap-2">

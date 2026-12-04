@@ -1,5 +1,6 @@
 import type {
   ActiveProgram,
+  CompletedWorkout,
   DayType,
   DaysPerWeek,
   Exercise,
@@ -270,18 +271,28 @@ const CYCLE_WEEKS: Array<Pick<ProgramCycleState, 'phase' | 'title' | 'descriptio
   { phase: 'deload', title: 'Разгрузка', description: 'Меньше рабочих подходов и около 90% обычного веса.' }
 ];
 
-export function getProgramCycle(startedAt: string, now = Date.now()): ProgramCycleState {
-  const start = new Date(startedAt).getTime();
-  const elapsedWeeks = Number.isFinite(start) ? Math.max(0, Math.floor((now - start) / (7 * 86400000))) : 0;
+type CycleProgram = Pick<ActiveProgram, 'startedAt' | 'daysPerWeek' | 'templateIds' | 'deloadOverride' | 'deloadOverrideBlock'>;
+
+export function getProgramCycle(program: CycleProgram, history: CompletedWorkout[] = [], now = Date.now()): ProgramCycleState {
+  const start = Date.parse(program.startedAt);
+  const workouts = new Set<string>();
+  const templateIds = new Set(program.templateIds);
+  for (const workout of history) {
+    if (workout.workoutMode === 'calibration' || !templateIds.has(workout.templateId) ||
+      workout.endTime > now || (Number.isFinite(start) && (workout.startTime || workout.endTime) < start)) continue;
+    workouts.add(workout.id);
+  }
+  const elapsedWeeks = Math.floor(workouts.size / Math.max(1, program.daysPerWeek || 3));
   const week = (elapsedWeeks % 4 + 1) as 1 | 2 | 3 | 4;
   return { week, block: Math.floor(elapsedWeeks / 4) + 1, ...CYCLE_WEEKS[week - 1] };
 }
 
 export function getEffectiveProgramCycle(
-  program: Pick<ActiveProgram, 'startedAt' | 'deloadOverride' | 'deloadOverrideBlock'>,
+  program: CycleProgram,
+  history: CompletedWorkout[] = [],
   now = Date.now()
 ): ProgramCycleState {
-  const base = getProgramCycle(program.startedAt, now);
+  const base = getProgramCycle(program, history, now);
   if (program.deloadOverrideBlock === base.block) {
     if (program.deloadOverride === 'force') {
       return {

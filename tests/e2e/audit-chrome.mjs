@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { preview } from 'vite';
+
+async function eventually(check, reason) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const result = await check();
+    if (result) return result;
+    await delay(50);
+  }
+  throw new Error(reason);
+}
+
+async function startBrowser() {
+  const tempRoot = await realpath(tmpdir());
+  const profile = await mkdtemp(join(tempRoot, 'ironforge-audit-chrome-'));
+  const executable = process.env.IRONFORGE_CHROME ||
+    (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome');
+  const chrome = spawn(executable, [
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', 'about:blank'
+  ], { windowsHide: true, stdio: 'ignore' });
+  let spawnError;
+  chrome.on('error', error => { spawnError = error; });
+
+  const cleanup = async () => {
+    if (chrome.exitCode === null && chrome.pid) {
+      const exited = new Promise(resolve => chrome.once('exit', resolve));
+      chrome.kill();
+      await Promise.race([exited, delay(1000)]);
+    }
+    const resolved = await realpath(profile);
+    if (dirname(resolved) === tempRoot && basename(resolved).startsWith('ironforge-audit-chrome-')) {
+      await rm(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+    }
+  };
+  try {
+    const endpoint = await eventually(async () => {
+      if (spawnError) throw spawnError;
+      return readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => undefined);
+    }, 'Chrome did not start');
+    const [port, path] = endpoint.split(/\r?\n/);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    let id = 0;
+    const pending = new Map();
+    const errors = [];
+    socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
+      if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+      if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+        errors.push(message.params.args.map(arg => arg.value ?? arg.description).join(' '));
+      }
+      if (pending.has(message.id)) {
+        const { resolve, reject, timeout } = pending.get(message.id);
+        clearTimeout(timeout);
+        pending.delete(message.id);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message.result);
+      }
+    });
+    const request = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+      const key = ++id;
+      const timeout = setTimeout(() => {
+        pending.delete(key);
+        reject(new Error(`Chrome timed out: ${method}`));
+      }, 12000);
+      pending.set(key, { resolve, reject, timeout });
+      socket.send(JSON.stringify({ id: key, method, params, sessionId }));
+    });
+    const createPage = async (width, height) => {
+      const { targetId } = await request('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await request('Target.attachToTarget', { targetId, flatten: true });
+      const command = (method, params) => request(method, params, sessionId);
+      await command('Page.enable');
+      await command('Runtime.enable');
+      await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+      const run = async (fn, ...args) => {
+        const result = await command('Runtime.evaluate', {
+          expression: `(${fn.toString()})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true
+        });
+        if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        return result.result.value;
+      };
+      return {
+        command, run, errors,
+        navigate: url => command('Page.navigate', { url }),
+        waitFor: (fn, ...args) => eventually(() => run(fn, ...args), `Page condition did not match: ${fn}`),
+        async click(label) {
+          const point = await eventually(() => run(label => {
+            const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1);
+            const button = Array.from((dialog ?? document).querySelectorAll('button')).find(node =>
+              !node.disabled && node.getClientRects().length &&
+              (node.getAttribute('aria-label') === label || node.textContent.trim() === label));
+            if (!button) return null;
+            button.scrollIntoView({ block: 'center', behavior: 'instant' });
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const point = { x: x + width / 2, y: y + height / 2 };
+            const hit = document.elementFromPoint(point.x, point.y);
+            return hit && button.contains(hit) ? point : null;
+          }, label), `Button unavailable: ${label}`);
+          await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+          await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+        }
+      };
+    };
+    return { createPage, close: async () => { socket.close(); await cleanup(); } };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}
+
+function seedStageOne() {
+  if (localStorage.getItem('audit-seeded')) return;
+  const now = Date.now();
+  const day = 86400000;
+  const bench = { id: 'bench-press', name: 'Жим', category: 'Chest', equipment: 'barbell', targetSets: 3,
+    minReps: 8, maxReps: 12, currentWeight: 60, weightStep: 2.5, restSeconds: 90, history: [] };
+  const plank = { ...bench, id: 'plank', name: 'Планка', category: 'Core', equipment: 'bodyweight', minReps: 0,
+    maxReps: 0, weightStep: 0, currentWeight: 0, trackingMode: 'duration', defaultDurationSeconds: 45 };
+  const program = { title: 'Проверка цикла', goal: 'strength', daysPerWeek: 5, gymProfile: 'full',
+    startedAt: new Date(now - 60 * day).toISOString(), templateIds: ['a', 'b'] };
+  const completed = Array.from({ length: 5 }, (_, i) => ({
+    id: 'audit-' + i, templateId: 'b', templateName: 'День B',
+    startTime: now - (i + 1) * day - 120000, endTime: now - (i + 1) * day, durationMinutes: 2, totalVolumeKg: 320, totalSets: 4,
+    exercises: [
+      { exerciseId: bench.id, name: bench.name, category: 'Chest', targetSets: 3, minReps: 4, maxReps: 6, workingWeight: 80,
+        sets: [{ setNumber: 1, weight: 80, reps: 4 }] },
+      { exerciseId: plank.id, name: plank.name, category: 'Core', targetSets: 3, minReps: 0, maxReps: 0, workingWeight: 0,
+        trackingMode: 'duration', sets: [1, 2, 3].map(setNumber => ({ setNumber, weight: 0, reps: 0, rpe: 8, durationSeconds: 45 })) }
+    ]
+  }));
+  localStorage.setItem('ironforge_templates_v1', JSON.stringify([
+    { id: 'a', name: 'День A', description: '', exercises: [bench, plank] },
+    { id: 'b', name: 'День B', description: '', exercises: [{ ...bench, minReps: 4, maxReps: 6 }] }
+  ]));
+  localStorage.setItem('ironforge_active_program_v1', JSON.stringify(program));
+  localStorage.setItem('ironforge_settings_v1', JSON.stringify({ activeProgram: program, focusModeDefault: false, soundEnabled: false, voiceEnabled: false }));
+  localStorage.setItem('ironforge_history_v1', JSON.stringify(completed));
+  localStorage.setItem('audit-seeded', '1');
+}
+
+async function checkStageOne(page, url) {
+  await page.command('Page.addScriptToEvaluateOnNewDocument', { source: `(${seedStageOne.toString()})()` });
+  await page.navigate(url);
+  await page.waitFor(() => document.body?.textContent.includes('Следующая тренировка'));
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 390);
+  await page.click('Ещё');
+  await page.click('Раздельные веса по дням');
+  await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).separateTemplateWeights === true);
+  const dimensions = await page.run(() => {
+    const button = document.querySelector('[aria-label="Раздельные веса по дням"]');
+    const box = button.getBoundingClientRect();
+    return [box.width, box.height];
+  });
+  assert(dimensions.every(value => value >= 44), String(dimensions));
+  await page.click('Закрыть');
+  await page.click('Начать тренировку');
+  await page.waitFor(() => Boolean(document.getElementById('readiness-title')));
+  const choice = await page.run(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе')).textContent.trim());
+  await page.click(choice);
+  const active = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
+  assert.equal(active.cycleWeek, 2);
+  assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'bench-press').targetWeight, 60);
+  assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'plank').defaultDurationSeconds, 50);
+  assert.deepEqual(page.errors, []);
+}
+
+const server = await preview({ preview: { host: '127.0.0.1', port: 47133, strictPort: true } });
+try {
+  const browser = await startBrowser();
+  try {
+    const page = await browser.createPage(390, 844);
+    try {
+      await checkStageOne(page, 'http://127.0.0.1:47133/');
+      console.log('Chrome 390×844: program cycle, separate loads and timed progression passed.');
+    } catch (error) {
+      console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
+      throw error;
+    }
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await server.close();
+}

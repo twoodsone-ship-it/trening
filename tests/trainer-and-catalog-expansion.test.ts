@@ -380,16 +380,23 @@ describe('Coach-client enhancements, AI JSON sync, counterweight & catalog expan
     // Manual deload override works only for the target block
     const forced = getEffectiveProgramCycle({
       startedAt: new Date(now - 2 * 86400000).toISOString(),
+      daysPerWeek: 3,
+      templateIds: ['t1'],
       deloadOverride: 'force',
       deloadOverrideBlock: 1
-    }, now);
+    }, [], now);
     expect(forced.phase).toBe('deload');
 
     const skipped = getEffectiveProgramCycle({
       startedAt: new Date(now - 22 * 86400000).toISOString(),
+      daysPerWeek: 3,
+      templateIds: ['t1'],
       deloadOverride: 'skip',
       deloadOverrideBlock: 1
-    }, now);
+    }, Array.from({ length: 9 }, (_, i): CompletedWorkout => ({
+      id: `cycle-${i}`, templateId: 't1', templateName: 'Верх', startTime: now - 86400000 * (i + 1),
+      endTime: now - 86400000 * (i + 1) + 3600000, durationMinutes: 60, totalVolumeKg: 100, totalSets: 1, exercises: []
+    })), now);
     expect(skipped.week).toBe(4);
     expect(skipped.phase).toBe('progress');
 

@@ -1,5 +1,5 @@
 import type { CompletedWorkout, AppSettings, DayType, MuscleCategory, SetHistoryEntry, WorkoutTemplate } from '../types';
-import { calculate1RM } from '../services/progressionEngine';
+import { estimate1RM } from './estimate1RM';
 import { muscleCategoryLabel, pluralize } from './uiLabels';
 import { EXERCISE_CATALOG, FIXED_BARBELL_WEIGHTS_KG } from '../data/exerciseCatalog';
 import { DAY_TYPE_LABELS, isCompoundExercise } from './heavyLight';
@@ -244,7 +244,7 @@ function buildPeriodRecords(workouts: CompletedWorkout[]): string {
     workout.exercises.forEach(ex => {
       ex.sets.forEach(s => {
         if (s.completed === false || s.isWarmup || s.type === 'warmup' || s.reps <= 0 || s.weight <= 0) return;
-        const est1RM = calculate1RM(s.weight, s.reps);
+        const est1RM = estimate1RM(s.weight, s.reps);
         const existing = records.get(ex.exerciseId);
 
         if (!existing || est1RM > existing.best1RM || (est1RM === existing.best1RM && s.weight > existing.bestWeight)) {

@@ -1,5 +1,6 @@
 import type { WorkoutTemplate, Exercise } from '../types';
 import { EXERCISE_CATALOG } from './exerciseCatalog';
+import { estimate1RM } from '../utils/estimate1RM';
 
 function createExerciseFromCatalog(
   id: string,
@@ -30,7 +31,7 @@ function createExerciseFromCatalog(
             { setNumber: 3, weight: prevWeight, reps: 12, rpe: 9 }
           ],
           totalVolume: Math.round(prevWeight * 36),
-          estimated1RM: Math.round(prevWeight * (1 + 12 / 30) * 10) / 10
+          estimated1RM: estimate1RM(prevWeight, 12)
         }
       ];
     } else {

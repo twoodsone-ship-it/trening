@@ -6,7 +6,8 @@ import type {
   WorkoutTemplate
 } from '../types';
 import { EXERCISE_CATALOG, getClosestFixedBarbellWeight } from '../data/exerciseCatalog';
-import { calculateEpley1RM, isModeWeightExempt, roundToExerciseStep } from './heavyLight';
+import { isModeWeightExempt, roundToExerciseStep } from './heavyLight';
+import { estimate1RM } from './estimate1RM';
 import { isValidExerciseSession } from './sessionValidation';
 import { createTrialSet, shouldCreateTrialSet } from './trialSet';
 
@@ -162,7 +163,7 @@ export function calculateCalibrated1RM(weight: number, reps: number, rpe?: numbe
     ? Math.max(0, 10 - rpe)
     : 0;
   const effectiveReps = Math.min(30, reps + rir);
-  return calculateEpley1RM(weight, effectiveReps);
+  return estimate1RM(weight, effectiveReps);
 }
 
 /** Inverse Epley for converting target e1RM to working weight at target rep midpoint. */

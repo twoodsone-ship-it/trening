@@ -3,7 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildModeExercisePlan,
-  calculateEpley1RM,
   calculateRecommendedModeWeight,
   calculateSessionEpley1RM,
   DEFAULT_HEAVY_LIGHT_CONFIG,
@@ -12,6 +11,7 @@ import {
   pickNextDayType,
   roundToExerciseStep
 } from '../src/utils/heavyLight';
+import { estimate1RM } from '../src/utils/estimate1RM';
 import { buildActiveExercises } from '../src/hooks/useWorkoutSession';
 import { storageService } from '../src/services/storageService';
 import { buildProgramTemplates, estimateWorkoutMinutes } from '../src/data/programBuilder';
@@ -268,9 +268,9 @@ describe('Day type alternation', () => {
 
 describe('Epley e1RM calculation and mode weight rounding', () => {
   it('computes Epley e1RM ignoring warmup sets, uncompleted sets, and dropsets', () => {
-    expect(calculateEpley1RM(100, 1)).toBe(100);
-    expect(calculateEpley1RM(100, 5)).toBe(116.7);
-    expect(calculateEpley1RM(80, 10)).toBe(106.7);
+    expect(estimate1RM(100, 1)).toBe(100);
+    expect(estimate1RM(100, 5)).toBe(116.7);
+    expect(estimate1RM(80, 10)).toBe(106.7);
 
     const session1RM = calculateSessionEpley1RM([
       { weight: 120, reps: 10, type: 'warmup', isWarmup: true, completed: true },

@@ -537,7 +537,12 @@ export function useWorkoutSession() {
   const undoLastAiCoachApply = useCallback((): { restored: boolean; remainingBackups: number; summaryLabel?: string } => {
     const backups = getAiCoachBackups();
     const restored = backups[0];
-    if (!restored || !storageService.saveAiCoachState(restored.templates, restored.program ?? null, restored.settings)) {
+    if (!restored) return { restored: false, remainingBackups: 0 };
+    const restoredSettings = {
+      ...storageService.getSettings(),
+      aiCoachAdvice: normalizeCoachAdvice(restored.settings?.aiCoachAdvice)
+    };
+    if (!storageService.saveAiCoachState(restored.templates, restored.program ?? null, restoredSettings)) {
       return { restored: false, remainingBackups: backups.length };
     }
     const { remaining } = popLatestAiCoachBackup();

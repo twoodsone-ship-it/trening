@@ -359,9 +359,14 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
       isCounterweight: rawEx.isCounterweight ?? catalogItem?.isCounterweight,
       unilateral: rawEx.unilateral ?? catalogItem?.unilateral,
       coachNote: typeof rawEx.coachNote === 'string' ? rawEx.coachNote : undefined,
-      discomfort: Boolean(rawEx.discomfort),
+      discomfort: typeof rawEx.discomfort === 'boolean' ? rawEx.discomfort : undefined,
       discomfortNote: typeof rawEx.discomfortNote === 'string' ? rawEx.discomfortNote : undefined,
       swappedFromId: typeof rawEx.swappedFromId === 'string' ? rawEx.swappedFromId : undefined,
+      categoryAdjusted: typeof rawEx.categoryAdjusted === 'boolean' ? rawEx.categoryAdjusted : undefined,
+      historySessions: Array.isArray(rawEx.historySessions)
+        ? rawEx.historySessions.filter((session: unknown) =>
+          session != null && typeof session === 'object' && 'date' in session && typeof session.date === 'string')
+        : undefined,
       sets: Array.isArray(rawEx.sets) ? rawEx.sets : [],
       recommendation: rawEx.recommendation || {
         decision: 'FIRST_SESSION',
@@ -390,7 +395,7 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
     templateName: workoutNameLabel(workout.templateName || 'Тренировка'),
     readiness: (workout.readiness as ReadinessLevel) || 'optimal',
     dayType: workout.dayType === 'heavy' || workout.dayType === 'light' ? workout.dayType : undefined,
-    workoutMode: workout.workoutMode === 'calibration' ? 'calibration' : undefined,
+    workoutMode: workout.workoutMode === 'calibration' || workout.workoutMode === 'standard' ? workout.workoutMode : undefined,
     startTime: Number(workout.startTime) || Date.now(),
     cycleWeek: workout.cycleWeek,
     cyclePhase: workout.cyclePhase,

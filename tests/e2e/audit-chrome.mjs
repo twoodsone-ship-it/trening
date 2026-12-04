@@ -8,8 +8,12 @@ import { preview } from 'vite';
 
 async function eventually(check, reason) {
   for (let attempt = 0; attempt < 120; attempt++) {
-    const result = await check();
-    if (result) return result;
+    try {
+      const result = await check();
+      if (result) return result;
+    } catch (error) {
+      if (!/execution context|target navigated/i.test(error.message)) throw error;
+    }
     await delay(50);
   }
   throw new Error(reason);
@@ -149,11 +153,33 @@ function seedStageOne() {
   localStorage.setItem('audit-seeded', '1');
 }
 
-async function checkStageOne(page, url) {
+async function auditScreen(page, width, name) {
+  const issues = await page.run(width => {
+    const issues = [];
+    if (document.documentElement.scrollWidth > width) issues.push('horizontal overflow: ' + document.documentElement.scrollWidth);
+    for (const element of document.body.querySelectorAll('*')) {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const styles = getComputedStyle(element);
+      if (styles.visibility === 'hidden' || styles.display === 'none') continue;
+      const label = element.getAttribute('aria-label') || element.textContent.trim().slice(0, 60) || element.tagName;
+      if (element.tagName === 'BUTTON' && (rect.width < 43.98 || rect.height < 43.98)) {
+        issues.push(label + ': ' + rect.width.toFixed(1) + '×' + rect.height.toFixed(1));
+      }
+      if (styles.backgroundImage.includes('gradient') || /blur\((?!0px\))/.test(styles.filter + ' ' + styles.backdropFilter)) {
+        issues.push(label + ': gradient or blur');
+      }
+    }
+    return issues;
+  }, width);
+  assert.deepEqual(issues, [], `Layout issues in ${name} at ${width}px:\n${issues.join('\n')}`);
+}
+
+async function checkStageOne(page, url, width) {
   await page.command('Page.addScriptToEvaluateOnNewDocument', { source: `(${seedStageOne.toString()})()` });
   await page.navigate(url);
   await page.waitFor(() => document.body?.textContent.includes('Следующая тренировка'));
-  assert.equal(await page.run(() => document.documentElement.scrollWidth), 390);
+  await auditScreen(page, width, 'home');
   await page.click('Ещё');
   await page.click('Раздельные веса по дням');
   await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).separateTemplateWeights === true);
@@ -163,6 +189,7 @@ async function checkStageOne(page, url) {
     return [box.width, box.height];
   });
   assert(dimensions.every(value => value >= 44), String(dimensions));
+  await auditScreen(page, width, 'settings');
   await page.click('Закрыть');
   await page.run(() => {
     const select = document.querySelector('[aria-label="День программы"]');
@@ -183,10 +210,11 @@ async function checkStageOne(page, url) {
   assert.equal(active.cycleWeek, 2);
   assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'bench-press').targetWeight, 60);
   assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'plank').defaultDurationSeconds, 50);
+  await auditScreen(page, width, 'workout');
   assert.deepEqual(page.errors, []);
 }
 
-async function checkStageTwo(page, url) {
+async function checkStageTwo(page, url, width) {
   await page.run(() => localStorage.removeItem('ironforge_active_session_v1'));
   await page.navigate(url);
   const summary = await page.waitFor(() => [...document.querySelectorAll('summary')]
@@ -208,6 +236,7 @@ async function checkStageTwo(page, url) {
     box.dispatchEvent(new Event('input', { bubbles: true }));
   }, body);
   await page.waitFor(() => document.body.textContent.includes('Превью изменений (5/5)'));
+  await auditScreen(page, width, 'AI preview');
   const readPlan = () => page.run(() => JSON.parse(localStorage.getItem('ironforge_templates_v1')));
   assert.deepEqual((await readPlan())[0].exercises.map(ex => ex.id), ['bench-press', 'plank']);
   await page.click('Применить (5)');
@@ -218,17 +247,27 @@ async function checkStageTwo(page, url) {
   await page.click('Промт ИИ');
   await page.waitFor(() => [...document.querySelectorAll('textarea')].some(node => node.value.includes('Сохраняй ровный темп')));
   await page.click('Вставить ответ');
+  await page.run(() => {
+    const settings = JSON.parse(localStorage.getItem('ironforge_settings_v1'));
+    localStorage.setItem('ironforge_settings_v1', JSON.stringify({
+      ...settings, bodyWeightEntries: [{ date: '2026-12-01', kg: 73 }]
+    }));
+  });
   await page.click('Отменить применение');
   await page.waitFor(() => document.body.textContent.includes('программа восстановлена'));
   assert.deepEqual((await readPlan())[0].exercises.map(ex => ex.id), ['bench-press', 'plank']);
   assert.equal(await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).aiCoachAdvice.length), 0);
+  assert.deepEqual(await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries), [
+    { date: '2026-12-01', kg: 73 }
+  ]);
   assert.deepEqual(page.errors, []);
 }
 
-async function checkStageThree(page) {
+async function checkStageThree(page, width) {
   await page.click('Закрыть');
   await page.click('Аналитика');
   await page.waitFor(() => document.getElementById('body-weight-title')?.textContent === 'Вес тела');
+  await page.click('Удалить вес за 2026-12-01');
   await page.run(() => {
     const input = document.querySelector('input[aria-label="Вес тела, кг"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '72,5');
@@ -236,6 +275,7 @@ async function checkStageThree(page) {
   });
   await page.click('Записать вес');
   await page.waitFor(() => Boolean(document.querySelector('[aria-label="График веса тела и среднего за 7 дней"]')));
+  await auditScreen(page, width, 'analytics and body weight chart');
   const record = await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries[0]);
   assert.equal(record.kg, 72.5);
   assert.equal(await page.run(() => document.getElementById('discomfort-journal-title').parentElement.textContent.includes('Вариант замены')), true);
@@ -252,6 +292,16 @@ async function checkStageThree(page) {
   await page.waitFor(() => !document.getElementById('settings-dialog-title'));
   await page.click('Закрыть');
   await page.waitFor(() => !document.getElementById('program-editor-title'));
+  await page.click('Сменить');
+  await page.waitFor(() => Boolean(document.getElementById('program-setup-title')));
+  const setupSummary = await page.run(() => document.querySelector('[aria-labelledby="program-setup-title"] summary').textContent.trim());
+  await page.click(setupSummary, 'summary');
+  await page.click('Настройки тяжёлых и лёгких дней');
+  await page.waitFor(() => Boolean(document.getElementById('settings-dialog-title')));
+  await page.click('Закрыть');
+  await page.waitFor(() => !document.getElementById('settings-dialog-title'));
+  await page.click('Закрыть');
+  await page.waitFor(() => !document.getElementById('program-setup-title'));
   await page.click('Начать тренировку');
   const choice = await page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
   await page.click(choice);
@@ -259,13 +309,18 @@ async function checkStageThree(page) {
   assert.deepEqual(page.errors, []);
 }
 
-async function checkStageFour(page) {
+async function checkStageFour(page, width) {
   const active = () => page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   const initial = await active();
   await page.click('Включить фокус-режим');
+  await page.waitFor(() => Boolean(document.getElementById('focus-set-title')));
+  await auditScreen(page, width, 'focus');
   await page.click('Пробный подход выполнен');
+  await page.waitFor(() => Boolean(document.getElementById('rest-timer-title')));
+  await auditScreen(page, width, 'rest timer');
   await page.click('Свернуть таймер отдыха');
   await page.waitFor(() => Boolean(document.querySelector('[aria-label="Свёрнутый таймер отдыха"]')));
+  await auditScreen(page, width, 'compact rest timer');
   const deadline = await page.run(() => Number(sessionStorage.getItem('ironforge_rest_ends_at')));
   assert(deadline > Date.now());
   await page.click('Изменить вес и повторения');
@@ -307,31 +362,114 @@ async function checkStageFour(page) {
   await page.click('Пропустить отдых');
   await page.click('Закрыть');
   await page.click('Отменить тренировку');
+  await page.waitFor(() => Boolean(document.getElementById('confirm-dialog-title')));
+  await auditScreen(page, width, 'cancel confirmation');
   await page.click('Продолжить');
   assert.equal((await active()).startTime, initial.startTime);
   assert.deepEqual(page.errors, []);
 }
 
+async function checkOfflineAndLegacy(page, width) {
+  await page.click('Включить фокус-режим');
+  await page.click('Подход выполнен');
+  await page.waitFor(() => Boolean(document.getElementById('rest-timer-title')));
+  const savedWorkout = await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
+  const savedDeadline = await page.run(() => sessionStorage.getItem('ironforge_rest_ends_at'));
+  await page.waitFor(async () => Boolean(await navigator.serviceWorker.ready));
+  if (!await page.run(() => Boolean(navigator.serviceWorker.controller))) {
+    await page.command('Page.reload', {});
+    await page.waitFor(() => Boolean(navigator.serviceWorker?.controller));
+  }
+  await page.command('Network.enable');
+  const conditions = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+  await page.command('Network.emulateNetworkConditions', { ...conditions, offline: true });
+  await page.command('Page.reload', {});
+  await page.waitFor(() => !navigator.onLine && Boolean(document.getElementById('rest-timer-title')));
+  assert.deepEqual(await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1'))), savedWorkout);
+  assert.equal(await page.run(() => sessionStorage.getItem('ironforge_rest_ends_at')), savedDeadline);
+  await page.click('Пропустить отдых');
+  await page.click('Включить фокус-режим');
+  await page.waitFor(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Интервал выполнен'));
+  assert.equal(await page.run(() => document.body.textContent.includes('Готов, начать упражнение')), false);
+  await page.click('Свернуть тренировку');
+  await page.click('Аналитика');
+  await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
+  await auditScreen(page, width, 'offline analytics');
+  await page.command('Network.emulateNetworkConditions', { ...conditions, offline: false });
+
+  const fixture = await readFile(new URL('../fixtures/pre-audit-v1.2.json', import.meta.url), 'utf8');
+  const old = JSON.parse(fixture);
+  await page.click('Ещё');
+  await page.waitFor(() => Boolean(document.getElementById('settings-dialog-title')));
+  await page.run(legacy => {
+    const input = [...document.querySelectorAll('[role="dialog"] input[type="file"]')].at(-1);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([legacy], 'pre-audit-v1.2.json', { type: 'application/json' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, fixture);
+  await page.waitFor(() => document.body.textContent.includes('Резервная копия успешно восстановлена'));
+  const loads = ({ currentWeight, heavyWeight, lightWeight }) => ({ currentWeight, heavyWeight, lightWeight });
+  assert.deepEqual(await page.run(() => JSON.parse(localStorage.getItem('ironforge_history_v1'))), old.history);
+  const importedTemplates = await page.run(() => JSON.parse(localStorage.getItem('ironforge_templates_v1')));
+  assert.deepEqual(loads(importedTemplates[0].exercises[0]), loads(old.templates[0].exercises[0]));
+  await page.click('Закрыть');
+  await page.click('Главная');
+  await page.click('Начать тренировку');
+  const readyButton = () => page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
+  await page.click(await readyButton());
+  const started = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
+  assert.equal(started.dayType, 'heavy');
+  assert.equal(started.exercises[0].targetWeight, old.templates[0].exercises[0].heavyWeight);
+  const cancelWorkout = async () => {
+    await page.click('Закрыть');
+    await page.click('Отменить тренировку');
+    await page.waitFor(() => Boolean(document.getElementById('confirm-dialog-title')));
+    await page.click('Отменить тренировку');
+    await page.waitFor(() => !localStorage.getItem('ironforge_active_session_v1'));
+  };
+  await cancelWorkout();
+  await page.click('Лёгкая');
+  await page.click('Начать тренировку');
+  await page.click(await readyButton());
+  const light = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
+  assert.equal(light.dayType, 'light');
+  assert.equal(light.exercises[0].targetWeight, old.templates[0].exercises[0].lightWeight);
+  await cancelWorkout();
+  const summary = await page.waitFor(() => [...document.querySelectorAll('summary')]
+    .find(node => node.textContent.includes('План, инструменты и журнал'))?.textContent.trim());
+  const expanded = await page.run(() => [...document.querySelectorAll('details')].some(node => node.open && node.firstElementChild.textContent.includes('План, инструменты и журнал')));
+  if (!expanded) await page.click(summary, 'summary');
+  await page.click('Калибровка в зале');
+  await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1'))?.workoutMode === 'calibration');
+  assert.deepEqual(page.errors, []);
+}
+
 const server = await preview({ preview: { host: '127.0.0.1', port: 47133, strictPort: true } });
 try {
-  const browser = await startBrowser();
-  try {
-    const page = await browser.createPage(390, 844);
+  for (const [width, height] of [[390, 844], [375, 667]]) {
+    const label = width + '×' + height;
+    const browser = await startBrowser();
     try {
-      await checkStageOne(page, 'http://127.0.0.1:47133/');
-      console.log('Chrome 390×844: program cycle, separate loads and timed progression passed.');
-      await checkStageTwo(page, 'http://127.0.0.1:47133/');
-      console.log('Chrome 390×844: AI preview, add/remove, mode load, note and undo passed.');
-      await checkStageThree(page);
-      console.log('Chrome 390×844: weight entry, graph and removal, effort labels, discomfort journal and settings link passed.');
-      await checkStageFour(page);
-      console.log('Chrome 390×844: selected day, direct focus input, effort choice, compact timer, navigation and cancel confirmation passed.');
-    } catch (error) {
-      console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
-      throw error;
+      const page = await browser.createPage(width, height);
+      try {
+        await checkStageOne(page, 'http://127.0.0.1:47133/', width);
+        console.log(`Chrome ${label}: program cycle, separate loads and timed progression passed.`);
+        await checkStageTwo(page, 'http://127.0.0.1:47133/', width);
+        console.log(`Chrome ${label}: AI preview, add/remove, mode load, note and undo passed.`);
+        await checkStageThree(page, width);
+        console.log(`Chrome ${label}: weight entry, graph and removal, effort labels, discomfort journal and settings link passed.`);
+        await checkStageFour(page, width);
+        console.log(`Chrome ${label}: selected day, focus, compact timer, navigation and cancel confirmation passed.`);
+        await checkOfflineAndLegacy(page, width);
+        console.log(`Chrome ${label}: offline reload with active session and unchanged rest deadline, legacy backup, heavy/light days and calibration passed.`);
+      } catch (error) {
+        console.error(await page.run(() => document.body?.innerText.slice(0, 1000)), page.errors);
+        throw error;
+      }
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
   }
 } finally {
   await server.close();

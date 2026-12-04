@@ -69,7 +69,7 @@ export const WeeklyPlanCard: React.FC<WeeklyPlanCardProps> = ({
             <div
               key={dow}
               className={cn(
-                'flex-1 text-center py-2 rounded-[3px] text-xs font-bold transition min-h-[36px] flex items-center justify-center border',
+                'flex-1 text-center py-2 rounded-[3px] text-xs font-bold transition min-h-[44px] flex items-center justify-center border',
                 isToday ? 'border-accent' : 'border-[var(--border-subtle)]',
                 done
                   ? 'bg-[var(--accent-surface)] text-accent'

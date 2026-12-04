@@ -1,0 +1,234 @@
+{
+  "version": "1.2",
+  "exportDate": "2026-12-04T13:08:12.399Z",
+  "templates": [
+    {
+      "id": "legacy",
+      "name": "Архивный день",
+      "description": "Исходный шаблон",
+      "icon": "Flame",
+      "weekVariant": "all",
+      "exercises": [
+        {
+          "id": "bench-press",
+          "name": "Жим",
+          "category": "Chest",
+          "equipment": "barbell",
+          "animationType": "bench-press",
+          "gifUrl": "https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/EIeI8Vf.gif",
+          "technique": {
+            "primaryMuscles": "Большая грудная мышца (стернальная часть), передняя дельта, трицепс",
+            "setup": "Глаза под грифом. Лопатки жестко сведены и опущены к тазу (грудь колесом). Ноги всей стопой упираются в пол. Хват шире плеч, предплечья вертикальны в нижней точке.",
+            "execution": "Опустите штангу по дуге на линию сосков. Локти под углом 70-75° к корпусу (не 90°!). Мощно выжмите гриф вверх и чуть к лицу, не отрывая лопатки от скамьи.",
+            "breathing": "Глубокий вдох при опускании штанги к груди, мощный выдох после прохождения критической точки подъема.",
+            "mistakes": [
+              "Разведение локтей на 90° перпендикулярно корпусу (перегрузка плечевых суставов)",
+              "Отрыв ягодиц от скамьи и отбив грифа от грудной клетки",
+              "Потеря сведения лопаток в верхней точке"
+            ]
+          },
+          "alternatives": [
+            "db-bench-press",
+            "hammer-chest-press",
+            "smith-bench-press",
+            "dips-chest",
+            "cable-crossover",
+            "incline-db-press",
+            "decline-bench-press",
+            "push-ups"
+          ],
+          "weekVariant": "both",
+          "targetSets": 3,
+          "minReps": 8,
+          "maxReps": 12,
+          "weightStep": 2.5,
+          "currentWeight": 80,
+          "estimated1RM": 108,
+          "heavyWeight": 90,
+          "lightWeight": 70,
+          "restSeconds": 90,
+          "trackingMode": "reps",
+          "history": [
+            {
+              "id": "h-1796389692399-0-krz0",
+              "workoutId": "legacy-heavy",
+              "date": "2026-11-29T12:00:00.000Z",
+              "targetSets": 4,
+              "minReps": 3,
+              "maxReps": 6,
+              "weight": 90,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 90,
+                  "reps": 6,
+                  "rpe": 8,
+                  "completed": true,
+                  "type": "working"
+                }
+              ],
+              "totalVolume": 540,
+              "estimated1RM": 108,
+              "progressionNote": "База",
+              "dayType": "heavy",
+              "decision": "INCREASE_REPS"
+            },
+            {
+              "id": "h-1796389692399-0-ulw1",
+              "workoutId": "legacy-light",
+              "date": "2026-12-01T12:00:00.000Z",
+              "targetSets": 4,
+              "minReps": 10,
+              "maxReps": 15,
+              "weight": 70,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "weight": 70,
+                  "reps": 10,
+                  "rpe": 8,
+                  "completed": true,
+                  "type": "working"
+                }
+              ],
+              "totalVolume": 700,
+              "estimated1RM": 93.3,
+              "progressionNote": "База",
+              "dayType": "light",
+              "decision": "INCREASE_REPS"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "id": "legacy-light",
+      "templateId": "legacy",
+      "templateName": "Архивный день",
+      "dayType": "light",
+      "endTime": 1796126400000,
+      "startTime": 1796125200000,
+      "durationMinutes": 20,
+      "totalVolumeKg": 700,
+      "totalSets": 1,
+      "exercises": [
+        {
+          "exerciseId": "bench-press",
+          "name": "Жим",
+          "category": "Chest",
+          "targetSets": 4,
+          "minReps": 10,
+          "maxReps": 15,
+          "workingWeight": 70,
+          "sets": [
+            {
+              "setNumber": 1,
+              "weight": 70,
+              "reps": 10,
+              "rpe": 8,
+              "completed": true,
+              "type": "working"
+            }
+          ],
+          "progression": {
+            "decision": "INCREASE_REPS",
+            "nextWeight": 70,
+            "targetRepRange": "3-6",
+            "badgeText": "База",
+            "badgeColor": "blue",
+            "analysis": "",
+            "suggestedAction": "",
+            "consecutivePlateauCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "legacy-heavy",
+      "templateId": "legacy",
+      "templateName": "Архивный день",
+      "dayType": "heavy",
+      "endTime": 1795953600000,
+      "startTime": 1795952400000,
+      "durationMinutes": 20,
+      "totalVolumeKg": 540,
+      "totalSets": 1,
+      "exercises": [
+        {
+          "exerciseId": "bench-press",
+          "name": "Жим",
+          "category": "Chest",
+          "targetSets": 4,
+          "minReps": 3,
+          "maxReps": 6,
+          "workingWeight": 90,
+          "sets": [
+            {
+              "setNumber": 1,
+              "weight": 90,
+              "reps": 6,
+              "rpe": 8,
+              "completed": true,
+              "type": "working"
+            }
+          ],
+          "progression": {
+            "decision": "INCREASE_REPS",
+            "nextWeight": 90,
+            "targetRepRange": "3-6",
+            "badgeText": "База",
+            "badgeColor": "blue",
+            "analysis": "",
+            "suggestedAction": "",
+            "consecutivePlateauCount": 0
+          }
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "soundEnabled": true,
+    "vibrationEnabled": true,
+    "voiceEnabled": true,
+    "audioDuckingEnabled": true,
+    "focusModeDefault": true,
+    "defaultRestSeconds": 90,
+    "barbellWeightKg": 20,
+    "unit": "kg",
+    "theme": "dark",
+    "currentWeek": "A",
+    "heavyLightConfig": {
+      "heavy": {
+        "minReps": 3,
+        "maxReps": 6,
+        "percent1RM": 85,
+        "restSeconds": 165,
+        "targetSets": 4
+      },
+      "light": {
+        "minReps": 10,
+        "maxReps": 15,
+        "percent1RM": 65,
+        "restSeconds": 75,
+        "targetSets": 3
+      }
+    },
+    "heavyCompoundOnly": true,
+    "activeProgram": {
+      "title": "Архивный план",
+      "goal": "strength",
+      "daysPerWeek": 3,
+      "gymProfile": "full",
+      "startedAt": "2026-11-01T00:00:00.000Z",
+      "templateIds": [
+        "legacy"
+      ],
+      "alternateHeavyLight": true
+    },
+    "lastBackupAt": 1796389692399
+  },
+  "customExercises": [],
+  "activeWorkout": null
+}

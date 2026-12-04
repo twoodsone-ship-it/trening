@@ -1,17 +1,25 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Focus, Link2, Plus } from 'lucide-react';
+import { CheckCircle2, Clock, Focus, Link2, Plus, X, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { roundWeight } from '../utils/roundWeight';
 import type {
   ActiveExerciseSession,
   AppSettings,
   CompletedWorkout,
+  DayType,
+  Exercise,
   ReadinessLevel,
+  WorkoutMode,
   WorkoutSet
 } from '../types';
 import { soundService, wakeLockService } from '../services/audioService';
 import { calculateVolume, evaluateDoubleProgression } from '../services/progressionEngine';
+import { storageService } from '../services/storageService';
 import type { CatalogExerciseItem } from '../data/exerciseCatalog';
+import { buildModeExercisePlan, isCompoundExercise, isModeWeightExempt, roundToExerciseStep } from '../utils/heavyLight';
+import { calculateCalibrated1RM } from '../utils/calibration';
+import { resolveAutoCoachNote } from '../utils/workoutNotes';
+import { DayTypeBadge } from './DayTypeBadge';
 import { ActiveExerciseCard } from './workout/ActiveExerciseCard';
 import { WorkoutProgressRing } from './workout/WorkoutProgressRing';
 import { RpePickerModal } from './RpePickerModal';
@@ -19,7 +27,7 @@ import { FocusSetOverlay } from './FocusSetOverlay';
 import { isWarmupSet, nextSetType, renumberSets, workoutProgress, previousSetFor } from '../utils/workoutHelpers';
 import { findFocusTarget, groupBySuperset, newSupersetGroupId } from '../utils/superset';
 import { restTimerStorage } from '../utils/restTimerStorage';
-import { createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
+import { createProgressiveWarmupSets } from '../utils/trialSet';
 import { getNextUpText } from '../utils/timerNextUp';
 import { calculateInSessionSetAdjustment, getSetCountRecommendation, adjustSubsequentCategoryExercises } from '../services/inSessionAdjust';
 import { cn } from '../utils/cn';
@@ -42,6 +50,8 @@ interface ActiveWorkoutViewProps {
   workoutName: string;
   templateId: string;
   readiness?: ReadinessLevel;
+  dayType?: DayType;
+  workoutMode?: WorkoutMode;
   cycleWeek?: number;
   cyclePhase?: 'base' | 'progress' | 'overload' | 'deload';
   startTime: number;
@@ -81,6 +91,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   workoutName,
   templateId,
   readiness = 'optimal',
+  dayType,
+  workoutMode = 'standard',
   cycleWeek,
   cyclePhase,
   startTime,
@@ -153,33 +165,74 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     let restTime = warmup ? 30 : exercises[exIdx].restSeconds || settings.defaultRestSeconds || 90;
 
     if (!warmup && rpe !== undefined) {
-      const adjustResult = calculateInSessionSetAdjustment(
-        next[exIdx],
-        setIdx,
-        rpe,
-        targetSet.reps
-      );
-      if (adjustResult.deltaWeight !== 0) {
-        next = patchExercise(next, exIdx, ex => ({
-          ...ex,
-          sets: adjustResult.updatedSets
-        }));
-        if (adjustResult.toastMessage) {
-          showAutoToast(adjustResult.toastMessage);
+      if (workoutMode === 'calibration') {
+        const calEx = next[exIdx];
+        const est = calculateCalibrated1RM(targetSet.weight, targetSet.reps, rpe);
+        if (rpe <= 6) {
+          const step = Math.max(calEx.weightStep || 2.5, 0.5);
+          const nextW = roundToExerciseStep(targetSet.weight + step * 2, step, calEx.equipment);
+          const nextUncompletedIdx = calEx.sets.findIndex(
+            (s, i) => i > setIdx && !s.completed && !isWarmupSet(s)
+          );
+          const workingCount = calEx.sets.filter(s => !isWarmupSet(s)).length;
+          if (nextUncompletedIdx !== -1) {
+            next = patchSet(next, exIdx, nextUncompletedIdx, s => ({
+              ...s,
+              weight: nextW,
+              autoAdjusted: true
+            }));
+          } else if (workingCount < 5) {
+            next = patchExercise(next, exIdx, ex => ({
+              ...ex,
+              sets: renumberSets([
+                ...ex.sets,
+                {
+                  id: `cal-extra-${Date.now()}-${ex.sets.length + 1}`,
+                  setNumber: ex.sets.length + 1,
+                  weight: nextW,
+                  reps: 6,
+                  completed: false,
+                  type: 'working',
+                  autoAdjusted: true
+                }
+              ])
+            }));
+          }
+          showAutoToast(`Легко (RPE ${rpe}) — шаг вверх до ${nextW} кг`);
+        } else if (rpe <= 8) {
+          showAutoToast(`Рабочий вес найден (~${est} кг e1RM) — можно переходить дальше`);
+        } else {
+          showAutoToast(`Уровень зафиксирован (~${est} кг e1RM) — переходи к следующему`);
         }
-      }
-      if (adjustResult.restDeltaSeconds > 0) {
-        restTime += adjustResult.restDeltaSeconds;
-      }
+      } else {
+        const adjustResult = calculateInSessionSetAdjustment(
+          next[exIdx],
+          setIdx,
+          rpe,
+          targetSet.reps
+        );
+        if (adjustResult.deltaWeight !== 0) {
+          next = patchExercise(next, exIdx, ex => ({
+            ...ex,
+            sets: adjustResult.updatedSets
+          }));
+          if (adjustResult.toastMessage) {
+            showAutoToast(adjustResult.toastMessage);
+          }
+        }
+        if (adjustResult.restDeltaSeconds > 0) {
+          restTime += adjustResult.restDeltaSeconds;
+        }
 
-      const rec = getSetCountRecommendation(next[exIdx], setIdx, rpe, targetSet.reps);
-      if (rec) {
-        setSetCountAdvice({ exIdx, ...rec });
-      }
+        const rec = getSetCountRecommendation(next[exIdx], setIdx, rpe, targetSet.reps);
+        if (rec) {
+          setSetCountAdvice({ exIdx, ...rec });
+        }
 
-      const categoryResult = adjustSubsequentCategoryExercises(next, exIdx);
-      if (categoryResult.adjustedCount > 0) {
-        next = categoryResult.updatedExercises;
+        const categoryResult = adjustSubsequentCategoryExercises(next, exIdx);
+        if (categoryResult.adjustedCount > 0) {
+          next = categoryResult.updatedExercises;
+        }
       }
     }
 
@@ -330,28 +383,109 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     );
   };
 
+  const resolveCatalogExercisePlan = (newCatalogEx: CatalogExerciseItem) => {
+    const existingTemplateEx = storageService
+      .getTemplates()
+      .flatMap(t => t.exercises)
+      .find(ex => ex.id === newCatalogEx.id);
+    const derivedHistory = storageService.deriveExerciseHistory(newCatalogEx.id, existingTemplateEx?.history);
+    const baseEx: Exercise = existingTemplateEx
+      ? { ...existingTemplateEx, history: derivedHistory.length ? derivedHistory : existingTemplateEx.history }
+      : {
+          id: newCatalogEx.id,
+          name: newCatalogEx.name,
+          category: newCatalogEx.category,
+          equipment: newCatalogEx.equipment,
+          animationType: newCatalogEx.animationType,
+          gifUrl: newCatalogEx.gifUrl,
+          technique: newCatalogEx.technique,
+          alternatives: newCatalogEx.alternatives,
+          targetSets: newCatalogEx.defaultSets,
+          minReps: newCatalogEx.minReps,
+          maxReps: newCatalogEx.maxReps,
+          weightStep: newCatalogEx.weightStep,
+          currentWeight: newCatalogEx.defaultWeight,
+          restSeconds: newCatalogEx.restSeconds,
+          trackingMode: newCatalogEx.trackingMode || 'reps',
+          defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
+          cardioIntensity: newCatalogEx.cardioIntensity,
+          history: derivedHistory
+        };
+
+    const isStrengthReps = (baseEx.trackingMode || 'reps') === 'reps' && baseEx.category !== 'Cardio';
+    const applySleepReduction = (sets: number) =>
+      readiness === 'sleep_deprived' && cyclePhase !== 'deload' && isStrengthReps && sets >= 3
+        ? Math.max(2, sets - 1)
+        : sets;
+
+    if (dayType) {
+      const plan = buildModeExercisePlan(
+        baseEx,
+        dayType,
+        readiness,
+        settings.heavyLightConfig,
+        derivedHistory,
+        new Date(),
+        { heavyCompoundOnly: settings.heavyCompoundOnly }
+      );
+      const deloadAdjustedSets = cyclePhase === 'deload' ? Math.max(1, Math.ceil(plan.targetSets * 0.6)) : plan.targetSets;
+      const targetSets = applySleepReduction(deloadAdjustedSets);
+      const targetWeight = cyclePhase === 'deload' && !isModeWeightExempt(baseEx)
+        ? roundToExerciseStep(plan.targetWeight * 0.9, baseEx.weightStep, baseEx.equipment)
+        : plan.targetWeight;
+      return {
+        targetSets,
+        minReps: plan.minReps,
+        maxReps: plan.maxReps,
+        targetWeight,
+        restSeconds: plan.restSeconds,
+        isHeavyCompound: dayType === 'heavy' && isCompoundExercise(baseEx),
+        recommendation: { ...plan.recommendation, nextWeight: targetWeight },
+        previousPerformance: plan.previousPerformance
+      };
+    }
+
+    const recommendation = evaluateDoubleProgression(
+      baseEx.targetSets,
+      baseEx.minReps,
+      baseEx.maxReps,
+      baseEx.weightStep,
+      baseEx.currentWeight,
+      baseEx.history,
+      readiness
+    );
+    const deloadAdjustedSets = cyclePhase === 'deload' ? Math.max(1, Math.ceil(baseEx.targetSets * 0.6)) : baseEx.targetSets;
+    const targetSets = applySleepReduction(deloadAdjustedSets);
+    const targetWeight = cyclePhase === 'deload' && !isModeWeightExempt(baseEx)
+      ? roundToExerciseStep(recommendation.nextWeight * 0.9, baseEx.weightStep, baseEx.equipment)
+      : recommendation.nextWeight;
+    return {
+      targetSets,
+      minReps: baseEx.minReps,
+      maxReps: baseEx.maxReps,
+      targetWeight,
+      restSeconds: baseEx.restSeconds,
+      isHeavyCompound: false,
+      recommendation: { ...recommendation, nextWeight: targetWeight },
+      previousPerformance: undefined
+    };
+  };
+
   const handleSwapExercise = (newCatalogEx: CatalogExerciseItem) => {
     if (swappingExIndex === null) return;
     const oldEx = exercises[swappingExIndex];
-    const recommendation = evaluateDoubleProgression(
-      newCatalogEx.defaultSets,
-      newCatalogEx.minReps,
-      newCatalogEx.maxReps,
-      newCatalogEx.weightStep,
-      newCatalogEx.defaultWeight,
-      []
-    );
+    const resolved = resolveCatalogExercisePlan(newCatalogEx);
 
     const oldWorkingSets = oldEx.sets.filter(set => !isWarmupSet(set));
-    const targetSetCount = Math.max(newCatalogEx.defaultSets, oldWorkingSets.length);
+    const targetSetCount = Math.max(resolved.targetSets, oldWorkingSets.length);
     const newSets: WorkoutSet[] = Array.from({ length: targetSetCount }).map((_, i) => {
       const existing = oldWorkingSets[i];
       if (existing) {
         return {
           id: existing.id || ('swap-' + Date.now() + '-' + i),
           setNumber: i + 1,
-          weight: existing.completed ? existing.weight : newCatalogEx.defaultWeight,
-          reps: existing.completed ? existing.reps : newCatalogEx.minReps,
+          weight: existing.completed ? existing.weight : resolved.targetWeight,
+          reps: existing.completed ? existing.reps : resolved.minReps,
           durationSeconds: existing.completed ? existing.durationSeconds : newCatalogEx.defaultDurationSeconds,
           rpe: existing.rpe,
           completed: existing.completed,
@@ -362,18 +496,31 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       return {
         id: 'swap-' + Date.now() + '-' + i,
         setNumber: i + 1,
-        weight: newCatalogEx.defaultWeight,
-        reps: newCatalogEx.minReps,
+        weight: resolved.targetWeight,
+        reps: resolved.minReps,
         rpe: undefined,
         completed: false,
         type: 'working' as const
       };
     });
-    const existingTrial = oldEx.sets.find(isWarmupSet);
-    if (existingTrial?.completed) {
-      newSets.unshift(existingTrial);
-    } else if (shouldCreateTrialSet(newCatalogEx)) {
-      newSets.unshift(createTrialSet({ ...newCatalogEx, targetWeight: newCatalogEx.defaultWeight }, existingTrial?.id || `trial-${Date.now()}-${swappingExIndex}`));
+    const completedWarmups = oldEx.sets.filter(s => isWarmupSet(s) && s.completed);
+    const trialConfig = {
+      ...newCatalogEx,
+      minReps: resolved.minReps,
+      targetWeight: resolved.targetWeight
+    };
+    if (completedWarmups.length > 0) {
+      newSets.unshift(...completedWarmups);
+    } else {
+      const warmups = createProgressiveWarmupSets(
+        trialConfig,
+        resolved.isHeavyCompound,
+        `trial-${Date.now()}-${swappingExIndex}`,
+        settings.barbellWeightKg ?? 20
+      );
+      if (warmups.length > 0) {
+        newSets.unshift(...warmups);
+      }
     }
 
     onUpdateExercises(
@@ -387,31 +534,30 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         technique: newCatalogEx.technique,
         alternatives: newCatalogEx.alternatives,
         supersetGroupId: oldEx.supersetGroupId,
-        targetSets: newCatalogEx.defaultSets,
-        minReps: newCatalogEx.minReps,
-        maxReps: newCatalogEx.maxReps,
+        targetSets: resolved.targetSets,
+        minReps: resolved.minReps,
+        maxReps: resolved.maxReps,
         weightStep: newCatalogEx.weightStep,
-        targetWeight: newCatalogEx.defaultWeight,
-        restSeconds: newCatalogEx.restSeconds,
+        targetWeight: resolved.targetWeight,
+        restSeconds: resolved.restSeconds,
         trackingMode: newCatalogEx.trackingMode || 'reps',
         defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
         cardioIntensity: newCatalogEx.cardioIntensity,
+        isCounterweight: newCatalogEx.isCounterweight,
+        unilateral: newCatalogEx.unilateral,
+        coachNote: resolveAutoCoachNote(newCatalogEx, { decision: resolved.recommendation.decision }),
+        swappedFromId: oldEx.swappedFromId || oldEx.exerciseId,
+        previousPerformance: resolved.previousPerformance,
         sets: renumberSets(newSets),
-        recommendation
+        recommendation: resolved.recommendation
       }))
     );
     setSwappingExIndex(null);
   };
 
   const handleAddNewExercise = (newCatalogEx: CatalogExerciseItem) => {
-    const recommendation = evaluateDoubleProgression(
-      newCatalogEx.defaultSets,
-      newCatalogEx.minReps,
-      newCatalogEx.maxReps,
-      newCatalogEx.weightStep,
-      newCatalogEx.defaultWeight,
-      []
-    );
+    const resolved = resolveCatalogExercisePlan(newCatalogEx);
+    const trialConfig = { ...newCatalogEx, minReps: resolved.minReps, targetWeight: resolved.targetWeight };
 
     const newSessionEx: ActiveExerciseSession = {
       exerciseId: newCatalogEx.id,
@@ -422,31 +568,38 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       gifUrl: newCatalogEx.gifUrl,
       technique: newCatalogEx.technique,
       alternatives: newCatalogEx.alternatives,
-      targetSets: newCatalogEx.defaultSets,
-      minReps: newCatalogEx.minReps,
-      maxReps: newCatalogEx.maxReps,
+      targetSets: resolved.targetSets,
+      minReps: resolved.minReps,
+      maxReps: resolved.maxReps,
       weightStep: newCatalogEx.weightStep,
-      targetWeight: newCatalogEx.defaultWeight,
-      restSeconds: newCatalogEx.restSeconds,
+      targetWeight: resolved.targetWeight,
+      restSeconds: resolved.restSeconds,
       trackingMode: newCatalogEx.trackingMode || 'reps',
       defaultDurationSeconds: newCatalogEx.defaultDurationSeconds,
       cardioIntensity: newCatalogEx.cardioIntensity,
+      isCounterweight: newCatalogEx.isCounterweight,
+      unilateral: newCatalogEx.unilateral,
+      coachNote: resolveAutoCoachNote(newCatalogEx, { decision: resolved.recommendation.decision }),
+      previousPerformance: resolved.previousPerformance,
       sets: [
-        ...(shouldCreateTrialSet(newCatalogEx)
-          ? [createTrialSet({ ...newCatalogEx, targetWeight: newCatalogEx.defaultWeight }, `trial-${Date.now()}-${exercises.length}`)]
-          : []),
-        ...Array.from({ length: newCatalogEx.defaultSets }).map((_, i) => ({
+        ...createProgressiveWarmupSets(
+          trialConfig,
+          resolved.isHeavyCompound,
+          `trial-${Date.now()}-${exercises.length}`,
+          settings.barbellWeightKg ?? 20
+        ),
+        ...Array.from({ length: resolved.targetSets }).map((_, i) => ({
           id: 's-' + Date.now() + '-' + i,
           setNumber: i + 1,
-          weight: newCatalogEx.defaultWeight,
-          reps: newCatalogEx.minReps,
+          weight: resolved.targetWeight,
+          reps: resolved.minReps,
           durationSeconds: newCatalogEx.trackingMode === 'duration' ? newCatalogEx.defaultDurationSeconds : undefined,
           rpe: undefined,
           completed: false,
           type: 'working' as const
         }))
       ],
-      recommendation
+      recommendation: resolved.recommendation
     };
 
     onUpdateExercises([...exercises, newSessionEx]);
@@ -480,6 +633,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         maxReps: ex.maxReps,
         workingWeight,
         trackingMode: ex.trackingMode || 'reps',
+        discomfort: ex.discomfort,
+        discomfortNote: ex.discomfortNote,
+        swappedFromId: ex.swappedFromId,
         sets: completedSets.map(s => ({
           setNumber: s.setNumber,
           weight: s.weight,
@@ -499,6 +655,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       templateId,
       templateName: workoutName,
       readiness,
+      dayType,
+      workoutMode,
       cycleWeek,
       cyclePhase,
       startTime,
@@ -651,30 +809,46 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       onAddSet={() => addSet(exIdx)}
       onAddWarmup={() => addWarmupSet(exIdx)}
       onRemoveLastSet={() => removeSet(exIdx, ex.sets.length - 1)}
+      onReportDiscomfort={(area) => {
+        onUpdateExercises(
+          patchExercise(exercises, exIdx, curr => ({
+            ...curr,
+            discomfort: Boolean(area),
+            discomfortNote: area
+          }))
+        );
+        if (area) setSwappingExIndex(exIdx);
+      }}
     />
   );
 
   return (
-    <div className="min-h-[100dvh] bg-app-atmosphere pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-white">
-      <div className="sticky top-0 z-40 bg-ink/90 backdrop-blur-md border-b border-white/10 px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+    <div className="min-h-[100dvh] bg-forge-base pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-forge-text">
+      <div className="sticky top-0 z-40 bg-forge-base border-b-2 border-[var(--border-subtle)] px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1 flex items-center gap-3">
             <div className="relative shrink-0">
               <WorkoutProgressRing percent={progress.percent} />
-              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold font-mono text-lime">
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-bold font-mono tabular-nums text-accent">
                 {progress.percent}
               </span>
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-bold text-sm sm:text-base truncate" title={workoutName}>{workoutName}</h1>
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="font-display font-bold text-base sm:text-lg uppercase tracking-tight truncate" title={workoutName}>{workoutName}</h1>
+                {workoutMode === 'calibration' && (
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--calibration-bg)] text-[var(--calibration-text)] border border-[var(--calibration-border)] shrink-0">
+                    Калибровка
+                  </span>
+                )}
+                {dayType && <DayTypeBadge dayType={dayType} />}
               </div>
-              <div className="flex items-center gap-2 text-xs sm:text-xs text-muted mt-0.5">
+              <div className="flex items-center gap-2 text-xs text-muted mt-0.5 tabular-nums">
                 <span className="flex items-center gap-1 font-mono">
-                  <Clock className="w-3.5 h-3.5 text-lime" /> {elapsedMinutes} мин
+                  <Clock className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} /> {elapsedMinutes} мин
                 </span>
                 <span>•</span>
-                <span className="font-mono text-lime font-bold">
+                <span className="font-mono text-accent font-bold">
                   {progress.completed}/{progress.total}
                 </span>
               </div>
@@ -686,17 +860,17 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
               type="button"
               onClick={() => setFocusMode(v => !v)}
               className={cn(
-                'p-2.5 rounded-xl border transition min-h-[48px] min-w-[48px] flex items-center justify-center',
-                focusMode ? 'bg-lime text-ink border-lime' : 'bg-white/5 text-muted border-white/10'
+                'p-2.5 rounded border transition-colors min-h-[48px] min-w-[48px] flex items-center justify-center',
+                focusMode ? 'btn-accent' : 'bg-[var(--bg-surface)] text-muted border-[var(--border-subtle)]'
               )}
               title="Фокус-режим"
             >
-              <Focus className="w-4 h-4" />
+              <Focus className="w-4 h-4" strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={onCancelWorkout}
-              className="px-3 py-2.5 min-h-[48px] text-xs text-muted hover:text-rose-400 rounded-xl"
+              className="px-3 py-2.5 min-h-[48px] text-xs font-semibold text-muted hover:text-[var(--danger-text)] rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
             >
               Отмена
             </button>
@@ -704,17 +878,25 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </div>
       </div>
 
+      {workoutMode === 'calibration' && (
+        <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
+          <div className="p-3 rounded bg-[var(--calibration-bg)] border border-[var(--calibration-border)] text-xs text-[var(--calibration-text)] leading-snug">
+            <span className="font-bold text-forge-text">Калибровка весов:</span> выполняй 6–8 повторений с шагом веса до ощущения RPE 7–8 (2–3 в запасе). Как только найдешь рабочий вес, переходи к следующему упражнению.
+          </div>
+        </div>
+      )}
+
       {autoToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-ink/95 border border-lime/40 text-lime text-xs font-mono font-bold shadow-lg shadow-black/50 backdrop-blur-md flex items-center gap-2">
-          <span>⚡</span>
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded bg-[var(--bg-surface-elevated)] border-2 border-accent text-accent text-xs font-mono tabular-nums font-bold shadow-[var(--shadow-hard-md)] flex items-center gap-2">
+          <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
           <span>{autoToast}</span>
         </div>
       )}
 
       {setCountAdvice && (
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
-          <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-400/30 text-xs">
-            <span className="font-semibold text-amber-200">{setCountAdvice.message}</span>
+          <div className="flex items-center justify-between gap-3 p-3 rounded bg-[var(--warning-bg)] border border-[var(--warning-border)] text-xs">
+            <span className="font-semibold text-[var(--warning-text)]">{setCountAdvice.message}</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -729,17 +911,17 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
                   }
                   setSetCountAdvice(null);
                 }}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-400/20 text-amber-300 hover:bg-amber-400/30 font-bold flex items-center"
+                className="min-h-[44px] px-3 py-2 rounded bg-[var(--bg-surface)] border border-[var(--warning-border)] text-[var(--warning-text)] font-bold flex items-center"
               >
                 {setCountAdvice.buttonLabel}
               </button>
               <button
                 type="button"
                 onClick={() => setSetCountAdvice(null)}
-                className="min-h-[44px] min-w-[44px] p-2 text-muted hover:text-white flex items-center justify-center"
+                className="min-h-[44px] min-w-[44px] p-2 text-muted hover:text-forge-text flex items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                 aria-label="Закрыть подсказку"
               >
-                ✕
+                <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -757,9 +939,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleSupersetPair(exIdx)}
-                    className="w-full text-xs font-semibold text-sky-400 py-1.5 flex items-center justify-center gap-1"
+                    className="w-full min-h-[44px] text-xs font-semibold text-accent border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded py-1.5 flex items-center justify-center gap-1.5"
                   >
-                    <Link2 className="w-3.5 h-3.5" /> Суперсет со следующим
+                    <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Суперсет со следующим
                   </button>
                 )}
               </div>
@@ -767,12 +949,12 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           }
 
           return (
-            <div key={block.groupId + '-' + blockIdx} className="rounded-[1.75rem] border border-sky-400/40 bg-sky-500/5 p-2 space-y-2">
+            <div key={block.groupId + '-' + blockIdx} className="rounded border-2 border-accent bg-[var(--bg-surface-inset)] p-2 space-y-2">
               <div className="px-2 pt-1 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1">
-                  <Link2 className="w-3.5 h-3.5" /> Суперсет
+                <span className="text-xs font-bold uppercase tracking-wider text-accent flex items-center gap-1">
+                  <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Суперсет
                 </span>
-                <button type="button" onClick={() => toggleSupersetPair(block.indices[0])} className="text-xs text-muted">
+                <button type="button" onClick={() => toggleSupersetPair(block.indices[0])} className="min-h-[44px] px-2 text-xs text-muted font-semibold">
                   Развязать
                 </button>
               </div>
@@ -784,35 +966,35 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         <button
           type="button"
           onClick={() => setIsAddingExercise(true)}
-          className="w-full py-4 min-h-[52px] border border-dashed border-white/15 hover:border-lime/50 rounded-3xl text-xs font-bold text-muted hover:text-lime transition flex items-center justify-center gap-2"
+          className="w-full py-4 min-h-[52px] border border-dashed border-[var(--border-strong)] hover:border-accent rounded bg-[var(--bg-surface)] text-xs font-bold uppercase tracking-wider text-muted hover:text-accent transition-colors flex items-center justify-center gap-2"
         >
-          <Plus className="w-4 h-4" /> Добавить упражнение
+          <Plus className="w-4 h-4" strokeWidth={1.75} /> Добавить упражнение
         </button>
       </div>
 
       {/* Sticky bottom CTAs — Navigation hidden during active workout; pad for safe-area only */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-ink/95 backdrop-blur-xl px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--border-subtle)] bg-forge-base px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-2xl mx-auto flex items-center gap-2">
           {focusTarget && (
             <button
               type="button"
               onClick={() => openFocusForSet(focusTarget.exIdx, focusTarget.setIdx)}
-              className="flex-1 min-h-[52px] btn-lime rounded-2xl text-sm flex items-center justify-center gap-2"
+              className="flex-1 min-h-[52px] btn-accent text-sm uppercase tracking-wide flex items-center justify-center gap-2"
             >
-              <Focus className="w-4 h-4" /> Начать сет
+              <Focus className="w-4 h-4" strokeWidth={2} /> Начать сет
             </button>
           )}
           <button
             type="button"
             onClick={handleFinish}
             className={cn(
-              'min-h-[52px] rounded-2xl text-sm font-bold flex items-center justify-center gap-1.5 px-4 border',
+              'min-h-[52px] rounded text-sm font-bold flex items-center justify-center gap-1.5 px-4 border',
               focusTarget
-                ? 'bg-white/5 text-white border-white/15'
-                : 'flex-1 btn-lime border-lime'
+                ? 'bg-[var(--bg-surface-elevated)] text-forge-text border-[var(--border-strong)]'
+                : 'flex-1 btn-accent'
             )}
           >
-            <CheckCircle2 className="w-4 h-4" /> Завершить
+            <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} /> Завершить
           </button>
         </div>
       </div>
@@ -822,6 +1004,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           key={`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].sets[focusTarget.setIdx].id}`}
           exerciseNumber={focusTarget.exIdx + 1}
           exerciseCount={exercises.length}
+          dayType={dayType}
           barbellWeight={settings.barbellWeightKg || 20}
           showIntroduction={focusTarget.exIdx > 0 && !introducedExercises.has(`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].exerciseId}`)}
           onConfirmIntroduction={() => setIntroducedExercises(previous => new Set(previous).add(`${focusTarget.exIdx}:${exercises[focusTarget.exIdx].exerciseId}`))}
@@ -832,6 +1015,17 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
           onWeightDelta={(delta) => updateSetWeight(focusTarget.exIdx, focusTarget.setIdx, delta)}
           onRepsDelta={(delta) => updateSetReps(focusTarget.exIdx, focusTarget.setIdx, delta)}
           onDurationDelta={(delta) => updateSetDuration(focusTarget.exIdx, focusTarget.setIdx, delta)}
+          onReportDiscomfort={(area) => {
+            onUpdateExercises(
+              patchExercise(exercises, focusTarget.exIdx, curr => ({
+                ...curr,
+                discomfort: Boolean(area),
+                discomfortNote: area
+              }))
+            );
+            setFocusMode(false);
+            if (area) setSwappingExIndex(focusTarget.exIdx);
+          }}
           onComplete={() => {
             toggleSetComplete(focusTarget.exIdx, focusTarget.setIdx);
             setFocusMode(false);

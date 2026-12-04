@@ -1,14 +1,17 @@
 import type {
   ActiveProgram,
+  DayType,
   DaysPerWeek,
   Exercise,
   ExerciseSession,
   GymProfile,
+  HeavyLightConfig,
   ProgramGoal,
   WorkoutTemplate
 } from '../types';
 import { EXERCISE_CATALOG } from './exerciseCatalog';
 import { adaptExerciseIds } from '../utils/equipmentMap';
+import { normalizeHeavyLightConfig } from '../utils/heavyLight';
 
 export const PROGRAM_GOALS: Array<{
   id: ProgramGoal;
@@ -108,6 +111,8 @@ function createExercise(
     trackingMode: item.trackingMode || 'reps',
     defaultDurationSeconds: item.defaultDurationSeconds,
     cardioIntensity: item.cardioIntensity,
+    isCounterweight: item.isCounterweight,
+    unilateral: item.unilateral,
     history: historyMap.get(id) || []
   };
 }
@@ -272,6 +277,32 @@ export function getProgramCycle(startedAt: string, now = Date.now()): ProgramCyc
   return { week, block: Math.floor(elapsedWeeks / 4) + 1, ...CYCLE_WEEKS[week - 1] };
 }
 
+export function getEffectiveProgramCycle(
+  program: Pick<ActiveProgram, 'startedAt' | 'deloadOverride' | 'deloadOverrideBlock'>,
+  now = Date.now()
+): ProgramCycleState {
+  const base = getProgramCycle(program.startedAt, now);
+  if (program.deloadOverrideBlock === base.block) {
+    if (program.deloadOverride === 'force') {
+      return {
+        ...base,
+        phase: 'deload',
+        title: 'Внеочередная разгрузка',
+        description: 'Понижен объём и вес (~90%) по вашему выбору для восстановления.'
+      };
+    }
+    if (program.deloadOverride === 'skip' && base.phase === 'deload') {
+      return {
+        ...base,
+        phase: 'progress',
+        title: 'Рабочая неделя (разгрузка пропущена)',
+        description: 'Плановая разгрузка перенесена — тренируйтесь в обычном рабочем режиме.'
+      };
+    }
+  }
+  return base;
+}
+
 function goalTitle(goal: ProgramGoal): string {
   return PROGRAM_GOALS.find(g => g.id === goal)?.title || 'Программа';
 }
@@ -300,14 +331,23 @@ export function buildProgramTemplates(
   previousTemplates: WorkoutTemplate[] = [],
   gymProfile: GymProfile = 'full',
   coreSessionsPerWeek = 2,
-  cardioSessionsPerWeek = goal === 'cut' ? Math.min(3, daysPerWeek) : goal === 'recomp' ? Math.min(2, daysPerWeek) : 0
+  cardioSessionsPerWeek = goal === 'cut' ? Math.min(3, daysPerWeek) : goal === 'recomp' ? Math.min(2, daysPerWeek) : 0,
+  alternateHeavyLight = false
 ): { program: ActiveProgram; templates: WorkoutTemplate[] } {
   const historyMap = new Map<string, ExerciseSession[]>();
   const weightMap = new Map<string, number>();
+  const e1RMMap = new Map<string, number>();
+  const heavyWeightMap = new Map<string, number>();
+  const lightWeightMap = new Map<string, number>();
+  const coachNoteMap = new Map<string, string>();
   previousTemplates.forEach(t => {
     t.exercises.forEach(ex => {
       if (ex.history?.length) historyMap.set(ex.id, ex.history);
       if (ex.currentWeight > 0) weightMap.set(ex.id, ex.currentWeight);
+      if (ex.estimated1RM && ex.estimated1RM > 0) e1RMMap.set(ex.id, ex.estimated1RM);
+      if (ex.heavyWeight && ex.heavyWeight > 0) heavyWeightMap.set(ex.id, ex.heavyWeight);
+      if (ex.lightWeight && ex.lightWeight > 0) lightWeightMap.set(ex.id, ex.lightWeight);
+      if (ex.coachNote) coachNoteMap.set(ex.id, ex.coachNote);
     });
   });
 
@@ -321,6 +361,10 @@ export function buildProgramTemplates(
     const exercises = adaptedIds.map(id => {
       const ex = createExercise(id, goal, historyMap);
       if (weightMap.has(id)) ex.currentWeight = weightMap.get(id)!;
+      if (e1RMMap.has(id)) ex.estimated1RM = e1RMMap.get(id)!;
+      if (heavyWeightMap.has(id)) ex.heavyWeight = heavyWeightMap.get(id)!;
+      if (lightWeightMap.has(id)) ex.lightWeight = lightWeightMap.get(id)!;
+      if (coachNoteMap.has(id)) ex.coachNote = coachNoteMap.get(id)!;
       return ex;
     });
 
@@ -343,7 +387,8 @@ export function buildProgramTemplates(
     startedAt: new Date().toISOString(),
     templateIds: templates.map(t => t.id),
     coreSessionsPerWeek: Math.min(coreSessionsPerWeek, daysPerWeek) as 0 | 1 | 2 | 3 | 4,
-    cardioSessionsPerWeek: Math.max(0, Math.min(cardioSessionsPerWeek, daysPerWeek))
+    cardioSessionsPerWeek: Math.max(0, Math.min(cardioSessionsPerWeek, daysPerWeek)),
+    alternateHeavyLight
   };
 
   return { program, templates };
@@ -414,7 +459,7 @@ export function buildWorkoutBriefing(template: WorkoutTemplate, goal?: ProgramGo
 export function pickTodaysTemplate(
   templates: WorkoutTemplate[],
   program: ActiveProgram | null | undefined,
-  history: { templateId: string; endTime: number }[]
+  history: { templateId: string; endTime: number; workoutMode?: string }[]
 ): WorkoutTemplate | null {
   if (!program || !templates.length) return null;
   const ordered = program.templateIds
@@ -423,23 +468,30 @@ export function pickTodaysTemplate(
 
   if (!ordered.length) return null;
 
-  // Advance only when a workout from this program has been completed.
-  // Saved history may be imported in any order, and an older program may reuse template ids.
+  // Advance only when a regular workout from this program has been completed (ignore calibration sessions).
   const startedAt = new Date(program.startedAt).getTime();
   const last = history
-    .filter(h => program.templateIds.includes(h.templateId) && (!Number.isFinite(startedAt) || h.endTime >= startedAt))
+    .filter(h => h.workoutMode !== 'calibration' && program.templateIds.includes(h.templateId) && (!Number.isFinite(startedAt) || h.endTime >= startedAt))
     .sort((a, b) => b.endTime - a.endTime)[0];
   if (!last) return ordered[0];
   const lastIdx = ordered.findIndex(t => t.id === last.templateId);
   return ordered[lastIdx < 0 ? 0 : (lastIdx + 1) % ordered.length];
 }
 
-export function estimateWorkoutMinutes(template: WorkoutTemplate): number {
+export function estimateWorkoutMinutes(
+  template: WorkoutTemplate,
+  dayType?: DayType,
+  heavyLightConfig?: HeavyLightConfig | null
+): number {
+  const mode = dayType ? normalizeHeavyLightConfig(heavyLightConfig)[dayType] : null;
   const minutes = template.exercises.reduce((sum, ex) => {
+    const isStrengthReps = ex.trackingMode !== 'duration' && ex.category !== 'Cardio';
+    const sets = mode && isStrengthReps ? mode.targetSets : ex.targetSets;
+    const rest = mode && isStrengthReps ? mode.restSeconds : ex.restSeconds;
     if (ex.trackingMode === 'duration' && ex.defaultDurationSeconds) {
-      return sum + (ex.targetSets * ex.defaultDurationSeconds + Math.max(0, ex.targetSets - 1) * ex.restSeconds) / 60;
+      return sum + (sets * ex.defaultDurationSeconds + Math.max(0, sets - 1) * rest) / 60;
     }
-    return sum + (ex.targetSets * 45 + Math.max(0, ex.targetSets - 1) * ex.restSeconds) / 60;
+    return sum + (sets * 45 + Math.max(0, sets - 1) * rest) / 60;
   }, 0);
   return Math.round(minutes + Math.max(0, template.exercises.length - 1) * 1.5);
 }

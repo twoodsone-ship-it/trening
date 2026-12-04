@@ -24,7 +24,7 @@ export const WorkoutProgressRing: React.FC<WorkoutProgressRingProps> = ({
         fill="none"
         stroke="currentColor"
         strokeWidth={stroke}
-        className="text-white/10"
+        className="text-[var(--border-subtle)]"
       />
       <circle
         cx={size / 2}
@@ -33,10 +33,10 @@ export const WorkoutProgressRing: React.FC<WorkoutProgressRingProps> = ({
         fill="none"
         stroke="currentColor"
         strokeWidth={stroke}
-        strokeLinecap="round"
+        strokeLinecap="butt"
         strokeDasharray={circumference}
         strokeDashoffset={offset}
-        className="text-lime transition-[stroke-dashoffset] duration-300"
+        className="text-accent transition-[stroke-dashoffset] duration-300"
       />
     </svg>
   );

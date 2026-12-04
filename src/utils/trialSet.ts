@@ -47,3 +47,65 @@ export function createTrialSet(exercise: TrialExercise, id: string): WorkoutSet 
     isWarmup: true
   };
 }
+
+/**
+ * Generates 2-3 progressive ramp-up warmup sets for heavy compound lifts >= 60 kg.
+ * Falls back to a single trial set for lighter loads or non-heavy days.
+ */
+export function createProgressiveWarmupSets(
+  exercise: TrialExercise,
+  isHeavyCompound: boolean,
+  idPrefix: string,
+  barbellWeight = 20
+): WorkoutSet[] {
+  if (!shouldCreateTrialSet(exercise)) return [];
+  if (!isHeavyCompound || exercise.targetWeight < 60 || exercise.equipment === 'fixed-barbell') {
+    return [createTrialSet(exercise, idPrefix)];
+  }
+
+  const step = exercise.weightStep > 0 ? exercise.weightStep : 2.5;
+  const snap = (raw: number): number => {
+    const rounded = Math.round(raw / step) * step;
+    const minW = exercise.equipment === 'barbell' ? barbellWeight : step;
+    const snapped = Math.max(minW, rounded);
+    return exercise.equipment === 'cable' || step === 4.5
+      ? Math.max(4.5, Math.round(snapped * 10) / 10)
+      : Math.round(snapped * 4) / 4;
+  };
+
+  const stages: { pct: number; reps: number }[] = exercise.targetWeight >= 85
+    ? [
+        { pct: 0.5, reps: 6 },
+        { pct: 0.72, reps: 3 },
+        { pct: 0.88, reps: 1 }
+      ]
+    : [
+        { pct: 0.5, reps: 6 },
+        { pct: 0.75, reps: 3 }
+      ];
+
+  const seenWeights = new Set<number>();
+  const warmups: WorkoutSet[] = [];
+
+  stages.forEach((stage, idx) => {
+    const w = snap(exercise.targetWeight * stage.pct);
+    if (w >= exercise.targetWeight - 0.01 || seenWeights.has(w)) return;
+    seenWeights.add(w);
+    warmups.push({
+      id: `${idPrefix}-w${idx}`,
+      setNumber: 0,
+      weight: w,
+      reps: stage.reps,
+      rpe: undefined,
+      completed: false,
+      type: 'warmup',
+      isWarmup: true
+    });
+  });
+
+  if (warmups.length === 0) {
+    return [createTrialSet(exercise, idPrefix)];
+  }
+
+  return warmups;
+}

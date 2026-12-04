@@ -1,0 +1,186 @@
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { cleanBadgeText } from '../src/utils/uiLabels';
+import { HomeView } from '../src/components/HomeView';
+import { AnalyticsView } from '../src/components/AnalyticsView';
+import { WorkoutSummaryView } from '../src/components/WorkoutSummaryView';
+import { ActiveWorkoutView } from '../src/components/ActiveWorkoutView';
+import { QuickCalibrationModal } from '../src/components/QuickCalibrationModal';
+import { ProgramSetupFlow } from '../src/components/ProgramSetupFlow';
+import { SettingsModal } from '../src/components/SettingsModal';
+import { buildProgramTemplates } from '../src/data/programBuilder';
+import { buildCalibrationWorkoutExercises } from '../src/utils/calibration';
+import type { AppSettings, CompletedWorkout } from '../src/types';
+
+const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
+
+describe('Industrial Forge UI compliance', () => {
+  it('defines centralized warm forge tokens and local fonts without Inter or system defaults', () => {
+    const nodeProcess = (globalThis as unknown as {
+      process?: { getBuiltinModule?: (id: string) => { readFileSync: (p: string, e: string) => string } };
+    }).process;
+    const fsMod = nodeProcess?.getBuiltinModule?.('node:fs');
+    expect(fsMod).toBeTruthy();
+
+    const css = fsMod!.readFileSync('src/index.css', 'utf8');
+    const tw = fsMod!.readFileSync('tailwind.config.js', 'utf8');
+    const mainTsx = fsMod!.readFileSync('src/main.tsx', 'utf8');
+    const html = fsMod!.readFileSync('index.html', 'utf8');
+
+    expect(css).toContain('--bg-base: #0E0E0C');
+    expect(css).toContain('--accent: #FF5A1F');
+    expect(css).toContain('--radius-sm: 2px');
+    expect(css).toContain('--radius-lg: 4px');
+    expect(css).not.toMatch(/\bInter\b/);
+    expect(css).not.toContain('system-ui');
+    expect(css).not.toContain('#c8f542');
+
+    expect(tw).toContain('Oswald');
+    expect(tw).toContain('IBM Plex Sans');
+    expect(tw).toContain('JetBrains Mono');
+    expect(tw).not.toContain('Manrope');
+    expect(tw).not.toContain('system-ui');
+
+    expect(mainTsx).toContain('@fontsource/oswald');
+    expect(mainTsx).toContain('@fontsource/ibm-plex-sans');
+    expect(mainTsx).toContain('@fontsource/jetbrains-mono');
+    expect(html).toContain('content="#0E0E0C"');
+  });
+
+  it('strips emojis from progression badge and analysis strings via cleanBadgeText', () => {
+    expect(cleanBadgeText('🎯 Цель: рабочие сеты')).toBe('Цель: рабочие сеты');
+    expect(cleanBadgeText('⚡ +2.5 кг Повышение!')).toBe('+2.5 кг Повышение!');
+    expect(cleanBadgeText('🛡️ Авторегуляция (60%)')).toBe('Авторегуляция (60%)');
+  });
+
+  it('renders core views and modals without glass blur, gradients, neon colors, large card radii, or emojis', () => {
+    const built = buildProgramTemplates('bulk', 3, [], 'full', 1, 0, true);
+    const settings: AppSettings = {
+      soundEnabled: true,
+      vibrationEnabled: true,
+      voiceEnabled: false,
+      focusModeDefault: true,
+      barbellWeightKg: 20,
+      defaultRestSeconds: 90,
+      unit: 'kg',
+      theme: 'dark',
+      currentWeek: 'A',
+      activeProgram: built.program,
+      heavyCompoundOnly: true
+    };
+    const calExercises = buildCalibrationWorkoutExercises('full', built.templates);
+    const completed: CompletedWorkout = {
+      id: 'w-forge-1',
+      templateId: built.templates[0].id,
+      templateName: built.templates[0].name,
+      dayType: 'heavy',
+      startTime: Date.now() - 2400_000,
+      endTime: Date.now(),
+      durationMinutes: 40,
+      totalVolumeKg: 3200,
+      totalSets: 4,
+      exercises: [
+        {
+          exerciseId: 'bench-press',
+          name: 'Жим штанги лёжа',
+          category: 'Chest',
+          targetSets: 4,
+          minReps: 3,
+          maxReps: 6,
+          workingWeight: 90,
+          sets: [{ setNumber: 1, weight: 90, reps: 5, rpe: 8 }],
+          progression: {
+            decision: 'INCREASE_WEIGHT',
+            nextWeight: 92.5,
+            targetRepRange: '3-5',
+            badgeText: '⚡ +2.5 кг Повышение!',
+            badgeColor: 'emerald',
+            analysis: '',
+            suggestedAction: 'Добавьте вес',
+            consecutivePlateauCount: 0
+          }
+        }
+      ]
+    };
+
+    const htmlChunks = [
+      renderToString(
+        React.createElement(HomeView, {
+          templates: built.templates,
+          history: [completed],
+          settings,
+          activeProgram: built.program,
+          onUpdateSettings: () => {},
+          onApplyProgram: () => {},
+          onStartWorkout: () => {},
+          onSaveProgram: () => {}
+        })
+      ),
+      renderToString(
+        React.createElement(AnalyticsView, {
+          history: [completed],
+          templates: built.templates
+        })
+      ),
+      renderToString(
+        React.createElement(WorkoutSummaryView, {
+          workout: completed,
+          history: [completed],
+          onDone: () => {}
+        })
+      ),
+      renderToString(
+        React.createElement(ActiveWorkoutView, {
+          workoutName: built.templates[0].name,
+          templateId: built.templates[0].id,
+          dayType: 'heavy',
+          startTime: Date.now(),
+          exercises: calExercises,
+          settings,
+          onUpdateExercises: () => {},
+          onFinishWorkout: () => true,
+          onCancelWorkout: () => {},
+          onTriggerRestTimer: () => {}
+        })
+      ),
+      renderToString(
+        React.createElement(QuickCalibrationModal, {
+          isOpen: true,
+          gymProfile: 'full',
+          templates: built.templates,
+          onClose: () => {},
+          onApply: () => {}
+        })
+      ),
+      renderToString(
+        React.createElement(ProgramSetupFlow, {
+          existingTemplates: built.templates,
+          onConfirm: () => {}
+        })
+      ),
+      renderToString(
+        React.createElement(SettingsModal, {
+          isOpen: true,
+          onClose: () => {},
+          settings,
+          history: [completed],
+          onUpdateSettings: () => {},
+          onDataReload: () => {}
+        })
+      )
+    ];
+
+    for (const html of htmlChunks) {
+      expect(html).not.toContain('backdrop-blur');
+      expect(html).not.toContain('bg-gradient');
+      expect(html).not.toContain('purple-');
+      expect(html).not.toContain('violet-');
+      expect(html).not.toContain('rounded-2xl');
+      expect(html).not.toContain('rounded-3xl');
+      expect(html).not.toContain('shadow-xl');
+      expect(html).not.toContain('shadow-2xl');
+      expect(EMOJI_RE.test(html)).toBe(false);
+    }
+  });
+});

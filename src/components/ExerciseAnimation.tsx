@@ -165,9 +165,9 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
   }, [scrub]);
 
   return (
-    <div className="w-full rounded-3xl bg-ink-2 border border-white/10 p-3.5 space-y-4 text-white">
+    <div className="w-full rounded bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] p-3.5 space-y-4 text-forge-text">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex bg-ink p-1 rounded-2xl border border-white/10 overflow-x-auto">
+        <div className="flex bg-[var(--bg-surface)] p-1 rounded border border-[var(--border-subtle)] overflow-x-auto">
           {(
             [
               { id: 'gif' as const, label: 'GIF', icon: Activity },
@@ -180,29 +180,29 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
               type="button"
               onClick={() => setViewMode(m.id)}
               className={cn(
-                'px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap',
-                viewMode === m.id ? 'bg-lime text-ink' : 'text-muted'
+                'min-h-[44px] px-3 py-1.5 rounded-[3px] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap',
+                viewMode === m.id ? 'btn-accent' : 'text-muted'
               )}
             >
-              <m.icon className="w-3.5 h-3.5" /> {m.label}
+              <m.icon className="w-3.5 h-3.5" strokeWidth={1.75} /> {m.label}
             </button>
           ))}
         </div>
         {viewMode === 'gif' && resolvedGifUrl && !gifError && (
-          <button type="button" onClick={() => setZoomed(z => !z)} className="p-2 rounded-xl border border-white/10 text-muted">
-            {zoomed ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          <button type="button" onClick={() => setZoomed(z => !z)} className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] text-muted">
+            {zoomed ? <Minimize2 className="w-4 h-4" strokeWidth={1.75} /> : <Maximize2 className="w-4 h-4" strokeWidth={1.75} />}
           </button>
         )}
       </div>
 
       {viewMode === 'gif' && (
-        <div className="relative rounded-3xl border border-white/10 bg-ink p-3 min-h-[240px] flex flex-col items-center">
+        <div className="relative rounded border border-[var(--border-subtle)] bg-forge-base p-3 min-h-[240px] flex flex-col items-center">
           <div className="w-full flex justify-between mb-2">
-            <span className={cn('text-xs font-bold px-2.5 py-1 rounded-full border', phase === 'finish' ? 'text-lime border-lime/30 bg-lime/10' : 'text-sky-300 border-sky-400/30 bg-sky-500/10')}>
-              {phase === 'finish' ? '↑ Выдох · пик' : '↓ Вдох · растяжение'}
+            <span className={cn('text-xs font-bold px-2.5 py-1 rounded-[3px] border', phase === 'finish' ? 'text-accent border-accent bg-[var(--accent-surface)]' : 'text-[var(--light-text)] border-[var(--light-border)] bg-[var(--light-bg)]')}>
+              {phase === 'finish' ? 'Выдох · пик' : 'Вдох · растяжение'}
             </span>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-lime/10 text-lime border border-lime/30 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> Техника
+            <span className="text-xs font-bold px-2.5 py-1 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-accent flex items-center gap-1">
+              <Sparkles className="w-3 h-3" strokeWidth={1.75} /> Техника
             </span>
           </div>
 
@@ -213,7 +213,7 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
               onLoad={() => setGifLoaded(true)}
               onError={() => setGifError(true)}
               className={cn(
-                'max-h-64 w-auto object-contain rounded-2xl transition',
+                'max-h-64 w-auto object-contain rounded transition',
                 zoomed && 'scale-110',
                 gifLoaded ? 'opacity-100' : 'opacity-0'
               )}
@@ -222,7 +222,7 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
             <PhaseCard
               title={phase === 'start' ? 'Старт' : 'Пик'}
               tip={phase === 'start' ? cues.startTip : cues.finishTip}
-              accent={phase === 'start' ? 'sky' : 'lime'}
+              accent={phase === 'start' ? 'steel' : 'forge'}
             />
           )}
         </div>
@@ -230,17 +230,17 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
 
       {viewMode === 'compare' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <PhaseCard title="1. Исходное" tip={cues.startTip} accent="sky" />
-          <PhaseCard title="2. Пик" tip={cues.finishTip} accent="lime" />
+          <PhaseCard title="1. Исходное" tip={cues.startTip} accent="steel" />
+          <PhaseCard title="2. Пик" tip={cues.finishTip} accent="forge" />
         </div>
       )}
 
       {viewMode === 'scrub' && (
-        <div className="rounded-3xl border border-white/10 bg-ink p-4 space-y-4">
+        <div className="rounded border border-[var(--border-subtle)] bg-forge-base p-4 space-y-4">
           <PhaseCard
             title={scrub > 50 ? 'Ближе к пику' : 'Ближе к старту'}
             tip={scrub > 50 ? cues.finishTip : cues.startTip}
-            accent={scrub > 50 ? 'lime' : 'sky'}
+            accent={scrub > 50 ? 'forge' : 'steel'}
           />
           <input
             type="range"
@@ -248,12 +248,12 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
             max={100}
             value={scrub}
             onChange={e => setScrub(Number(e.target.value))}
-            className="w-full accent-[#c8f542] h-2"
+            className="w-full accent-[#FF5A1F] h-2"
             aria-label="Амплитуда"
           />
-          <div className="flex justify-between text-xs font-mono text-muted">
+          <div className="flex justify-between text-xs font-mono text-muted tabular-nums">
             <span>0% старт</span>
-            <span className="text-lime font-bold">{scrub}%</span>
+            <span className="text-accent font-bold">{scrub}%</span>
             <span>100% пик</span>
           </div>
         </div>
@@ -262,19 +262,19 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
         <div className="surface-panel p-3">
           <p className="text-xs uppercase tracking-wider text-muted font-bold">Основная мышца</p>
-          <p className="font-bold text-lime mt-1">{technique?.primaryMuscles || cues.primary || category}</p>
+          <p className="font-bold text-accent mt-1">{technique?.primaryMuscles || cues.primary || category}</p>
         </div>
         <div className="surface-panel p-3">
           <p className="text-xs uppercase tracking-wider text-muted font-bold">Синергисты</p>
-          <p className="font-semibold text-amber-300 mt-1">{cues.secondary}</p>
+          <p className="font-semibold text-[var(--light-text)] mt-1">{cues.secondary}</p>
         </div>
       </div>
 
       <div className="space-y-2">
         {cues.cues.map((cue, i) => (
-          <div key={i} className="flex items-start gap-2 p-3 rounded-xl border border-white/8 bg-white/[0.03]">
-            <CheckCircle2 className="w-4 h-4 text-lime shrink-0 mt-0.5" />
-            <span className="text-sm text-white/85">{cue.text}</span>
+          <div key={i} className="flex items-start gap-2 p-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            <CheckCircle2 className="w-4 h-4 text-accent shrink-0 mt-0.5" strokeWidth={1.75} />
+            <span className="text-sm text-forge-text">{cue.text}</span>
           </div>
         ))}
       </div>
@@ -289,19 +289,21 @@ function PhaseCard({
 }: {
   title: string;
   tip: string;
-  accent: 'sky' | 'lime';
+  accent: 'steel' | 'forge';
 }) {
   return (
     <div
       className={cn(
-        'rounded-2xl border p-4 min-h-[140px] flex flex-col justify-center',
-        accent === 'lime' ? 'border-lime/35 bg-lime/10' : 'border-sky-400/35 bg-sky-500/10'
+        'rounded border p-4 min-h-[140px] flex flex-col justify-center',
+        accent === 'forge'
+          ? 'border-accent bg-[var(--accent-surface)]'
+          : 'border-[var(--light-border)] bg-[var(--light-bg)]'
       )}
     >
-      <p className={cn('text-xs font-bold uppercase tracking-wider mb-2', accent === 'lime' ? 'text-lime' : 'text-sky-300')}>
+      <p className={cn('text-xs font-bold uppercase tracking-wider mb-2', accent === 'forge' ? 'text-accent' : 'text-[var(--light-text)]')}>
         {title}
       </p>
-      <p className="text-sm leading-relaxed text-white/90">{tip}</p>
+      <p className="text-sm leading-relaxed text-forge-text">{tip}</p>
     </div>
   );
 }

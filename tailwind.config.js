@@ -9,33 +9,46 @@ export default {
     extend: {
       colors: {
         ink: {
-          DEFAULT: '#090b0a',
-          2: '#121614',
-          3: '#1b211e',
+          DEFAULT: 'var(--bg-base)',
+          2: 'var(--bg-surface)',
+          3: 'var(--bg-surface-elevated)',
         },
-        lime: {
-          DEFAULT: '#c8f542',
-          dim: 'rgba(200, 245, 66, 0.14)',
+        forge: {
+          base: 'var(--bg-base)',
+          surface: 'var(--bg-surface)',
+          elevated: 'var(--bg-surface-elevated)',
+          inset: 'var(--bg-surface-inset)',
+          line: 'var(--border-subtle)',
+          strong: 'var(--border-strong)',
+          text: 'var(--text-primary)',
+          secondary: 'var(--text-secondary)',
+          muted: 'var(--text-muted)',
         },
-        gym: {
-          dark: '#07080a',
-          card: '#101218',
-          border: '#27272a',
-          accent: '#c8f542',
-          accentHover: '#b6e235',
-          danger: '#ff5c5c',
-          warning: '#ffb020',
-          info: '#38bdf8',
-          gold: '#eab308',
-        }
+        accent: {
+          DEFAULT: 'var(--accent)',
+          hover: 'var(--accent-hover)',
+          ink: 'var(--accent-ink)',
+          surface: 'var(--accent-surface)',
+        },
+      },
+      borderRadius: {
+        none: '0px',
+        sm: 'var(--radius-sm)',
+        DEFAULT: 'var(--radius-md)',
+        md: 'var(--radius-md)',
+        lg: 'var(--radius-lg)',
+        xl: 'var(--radius-lg)',
+        '2xl': 'var(--radius-lg)',
+        '3xl': 'var(--radius-lg)',
+        full: '9999px',
       },
       fontFamily: {
-        sans: ['Manrope Variable', 'system-ui', 'sans-serif'],
-        display: ['Roboto Condensed', 'Manrope Variable', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        sans: ['"IBM Plex Sans"', 'sans-serif'],
+        display: ['Oswald', '"JetBrains Mono"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
       },
-      fontSize: { micro: '0.6875rem' }
+      fontSize: { micro: '0.6875rem' },
     },
   },
   plugins: [],
-}
+};

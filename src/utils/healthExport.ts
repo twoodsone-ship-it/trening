@@ -71,8 +71,8 @@ export function downloadCsv(filename: string, content: string) {
 export async function shareWorkoutSummary(workout: CompletedWorkout): Promise<boolean> {
   const text = [
     `IronForge: ${workout.templateName}`,
-    `⏱ ${workout.durationMinutes} мин · 🏋️ ${workout.totalVolumeKg} кг · ${workout.totalSets} ${pluralize(workout.totalSets, ['сет', 'сета', 'сетов'])}`,
-    ...(workout.totalCardioSeconds ? [`🚴 Кардио: ${Math.round(workout.totalCardioSeconds / 60)} мин`] : []),
+    `Время: ${workout.durationMinutes} мин · Объём: ${workout.totalVolumeKg} кг · ${workout.totalSets} ${pluralize(workout.totalSets, ['сет', 'сета', 'сетов'])}`,
+    ...(workout.totalCardioSeconds ? [`Кардио: ${Math.round(workout.totalCardioSeconds / 60)} мин`] : []),
     ...workout.exercises.map(ex => {
       const best = ex.sets.reduce((m, s) => Math.max(m, s.weight * s.reps), 0);
       return `• ${ex.name}: ${ex.workingWeight} кг (объём ${best})`;

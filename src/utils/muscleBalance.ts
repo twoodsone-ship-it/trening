@@ -1,4 +1,4 @@
-import type { MuscleCategory } from '../types';
+import type { CompletedWorkout, MuscleCategory } from '../types';
 import { muscleCategoryLabel } from './uiLabels';
 
 export interface MuscleBalanceWarning {
@@ -71,4 +71,72 @@ export function checkMuscleBalance(
   }
 
   return warnings;
+}
+
+export interface MuscleVolumeSummary {
+  category: MuscleCategory;
+  label: string;
+  sets: number;
+  minTarget: number;
+  maxTarget: number;
+  status: 'low' | 'optimal' | 'high';
+}
+
+export const WEEKLY_SET_TARGETS: Record<Exclude<MuscleCategory, 'Cardio'>, { min: number; max: number }> = {
+  Chest: { min: 10, max: 18 },
+  Back: { min: 10, max: 20 },
+  Legs: { min: 10, max: 18 },
+  Shoulders: { min: 8, max: 16 },
+  Arms: { min: 6, max: 14 },
+  Core: { min: 4, max: 12 }
+};
+
+const TRACKED_MUSCLES: Exclude<MuscleCategory, 'Cardio'>[] = [
+  'Chest',
+  'Back',
+  'Legs',
+  'Shoulders',
+  'Arms',
+  'Core'
+];
+
+/**
+ * Counts completed working sets per primary muscle category in the current calendar week (Monday..Sunday).
+ */
+export function computeWeeklyMuscleVolume(
+  history: CompletedWorkout[],
+  nowMs: number = Date.now()
+): MuscleVolumeSummary[] {
+  const start = new Date(nowMs);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const weekStartMs = start.getTime();
+
+  const counts = new Map<MuscleCategory, number>();
+  history.forEach(workout => {
+    if (workout.endTime < weekStartMs || workout.endTime > nowMs + 86400000) return;
+    workout.exercises.forEach(ex => {
+      if (ex.category === 'Cardio') return;
+      const workingCount = ex.sets.filter(
+        s => s.completed !== false && !s.isWarmup && s.type !== 'warmup'
+      ).length;
+      if (workingCount > 0) {
+        counts.set(ex.category, (counts.get(ex.category) || 0) + workingCount);
+      }
+    });
+  });
+
+  return TRACKED_MUSCLES.map(category => {
+    const sets = counts.get(category) || 0;
+    const { min, max } = WEEKLY_SET_TARGETS[category];
+    const status: MuscleVolumeSummary['status'] = sets < min ? 'low' : sets > max ? 'high' : 'optimal';
+    return {
+      category,
+      label: muscleCategoryLabel(category),
+      sets,
+      minTarget: min,
+      maxTarget: max,
+      status
+    };
+  });
 }

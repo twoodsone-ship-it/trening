@@ -30,5 +30,13 @@ export function workoutNameLabel(name: string): string {
   return LEGACY_WORKOUT_NAMES[name] || name;
 }
 
+/** Removes leftover emojis so UI renders crisp typography + linear SVG icons only */
+export function cleanBadgeText(text: string): string {
+  return text
+    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export { pluralize } from './pluralize';
 

@@ -31,9 +31,23 @@ export function calculateInSessionSetAdjustment(
     return { updatedSets: exercise.sets, deltaWeight: 0, restDeltaSeconds: 0 };
   }
 
-  const { minReps, maxReps, weightStep, targetWeight, equipment } = exercise;
+  const { minReps, maxReps, weightStep, targetWeight, equipment, trackingMode } = exercise;
+  if (
+    trackingMode === 'duration' ||
+    trackingMode === 'distance' ||
+    weightStep <= 0 ||
+    (equipment === 'bodyweight' && targetWeight <= 0 && completedSet.weight <= 0)
+  ) {
+    const restDeltaSeconds = rpe >= 9 || completedReps < minReps ? (rpe === 10 || completedReps < minReps ? 45 : 30) : 0;
+    return { updatedSets: exercise.sets, deltaWeight: 0, restDeltaSeconds };
+  }
   const isFixedBarbell = equipment === 'fixed-barbell';
-  const effectiveStep = weightStep > 0 ? weightStep : 2.5;
+  const isCounterweight = Boolean(
+    exercise.isCounterweight ||
+    exercise.exerciseId === 'chest-dips-machine' ||
+    exercise.exerciseId === 'pull-ups-assisted'
+  );
+  const effectiveStep = weightStep;
 
   let direction: 0 | 1 | -1 = 0;
   let restDeltaSeconds = 0;
@@ -48,6 +62,11 @@ export function calculateInSessionSetAdjustment(
   } else if (rpe === 10 || completedReps < minReps) {
     direction = -1;
     restDeltaSeconds = 45; // 30-60s
+  }
+
+  // On counterweight machines, easier set (RPE <= 6) reduces assistance; overload increases assistance
+  if (isCounterweight && direction !== 0) {
+    direction = (direction === 1 ? -1 : 1);
   }
 
   if (direction === 0) {
@@ -215,11 +234,21 @@ export function adjustSubsequentCategoryExercises(
 
     // Same category, not yet started, and not already categoryAdjusted
     if (ex.category === completedEx.category && !ex.categoryAdjusted) {
+      if (
+        ex.trackingMode === 'duration' ||
+        ex.trackingMode === 'distance' ||
+        ex.weightStep <= 0 ||
+        ex.isCounterweight ||
+        completedEx.isCounterweight ||
+        (ex.equipment === 'bodyweight' && ex.targetWeight <= 0)
+      ) {
+        return ex;
+      }
       const hasStarted = ex.sets.some(s => s.completed);
       if (!hasStarted) {
         adjustedCount++;
         const isFixedBarbell = ex.equipment === 'fixed-barbell';
-        const step = ex.weightStep > 0 ? ex.weightStep : 2.5;
+        const step = ex.weightStep;
 
         let newTargetWeight = ex.targetWeight;
         if (isFixedBarbell) {

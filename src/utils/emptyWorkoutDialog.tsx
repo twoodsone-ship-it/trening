@@ -55,20 +55,20 @@ export const EmptyWorkoutConfirmModal: React.FC<EmptyWorkoutConfirmModalProps> =
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forge-base/90 animate-fade-in">
       <div
         ref={containerRef}
         {...dialogProps}
-        className="w-full max-w-sm surface-panel p-5 border border-zinc-800 rounded-2xl shadow-2xl space-y-4 animate-slide-up"
+        className="w-full max-w-sm surface-panel p-5 border-2 border-[var(--border-strong)] shadow-[var(--shadow-hard-md)] space-y-4 animate-slide-up"
       >
         <div className="space-y-1">
           <h2
             id="empty-workout-title"
-            className="text-lg font-bold text-zinc-100 tracking-tight"
+            className="font-display text-xl font-bold uppercase text-forge-text tracking-tight"
           >
             Ни одного подхода не выполнено.
           </h2>
-          <p className="text-xs text-zinc-400 leading-relaxed">
+          <p className="text-xs text-muted leading-relaxed">
             В этой тренировке нет завершённых рабочих подходов. Выберите действие:
           </p>
         </div>
@@ -77,7 +77,7 @@ export const EmptyWorkoutConfirmModal: React.FC<EmptyWorkoutConfirmModalProps> =
           <button
             type="button"
             onClick={onDiscard}
-            className="w-full min-h-[48px] px-4 py-3 rounded-xl font-medium text-sm text-rose-400 bg-rose-950/40 border border-rose-800/50 hover:bg-rose-900/40 transition-colors flex items-center justify-center text-center"
+            className="w-full min-h-[48px] px-4 py-3 rounded font-semibold text-sm text-[var(--danger-text)] bg-[var(--danger-bg)] border border-[var(--danger-border)] transition-colors flex items-center justify-center text-center"
           >
             Выйти без сохранения
           </button>
@@ -85,7 +85,7 @@ export const EmptyWorkoutConfirmModal: React.FC<EmptyWorkoutConfirmModalProps> =
           <button
             type="button"
             onClick={onSaveEmpty}
-            className="w-full min-h-[48px] px-4 py-3 rounded-xl font-medium text-sm text-zinc-300 bg-zinc-800/80 hover:bg-zinc-700/80 border border-zinc-700/50 transition-colors flex items-center justify-center text-center"
+            className="w-full min-h-[48px] px-4 py-3 rounded font-semibold text-sm text-forge-text bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] transition-colors flex items-center justify-center text-center"
           >
             Сохранить пустую
           </button>
@@ -93,7 +93,7 @@ export const EmptyWorkoutConfirmModal: React.FC<EmptyWorkoutConfirmModalProps> =
           <button
             type="button"
             onClick={onBack}
-            className="w-full min-h-[48px] px-4 py-3 rounded-xl font-medium text-sm text-zinc-900 bg-lime hover:bg-lime-light transition-colors flex items-center justify-center text-center"
+            className="w-full min-h-[48px] px-4 py-3 btn-accent text-sm flex items-center justify-center text-center"
           >
             Назад
           </button>

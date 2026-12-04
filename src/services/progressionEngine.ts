@@ -59,8 +59,10 @@ export function evaluateDoubleProgression(
   currentWeight: number,
   history: ExerciseSession[],
   readiness: ReadinessLevel = 'optimal',
-  now: Date = new Date()
+  now: Date = new Date(),
+  options: { isCounterweight?: boolean } = {}
 ): ProgressionRecommendation {
+  const isCounterweight = Boolean(options.isCounterweight);
   currentWeight = roundWeight(currentWeight);
   if (weightStep === 4.5 && currentWeight > 0) {
     currentWeight = Math.max(4.5, Math.round(currentWeight / 4.5) * 4.5);
@@ -146,14 +148,18 @@ export function evaluateDoubleProgression(
     const main = working.filter(set => set.weight >= top - 0.01);
     return main.length >= targetSets && main.slice(0, targetSets).every(set => set.reps > 0 && set.reps < minReps);
   })) {
-    const nextWeight = weightStep > 0
-      ? Math.round((lastWeight * 0.9) / weightStep) * weightStep
-      : Math.round(lastWeight * 0.9 * 10) / 10;
+    const nextWeight = isCounterweight
+      ? roundWeight(lastWeight + Math.max(weightStep, 2.5))
+      : (weightStep > 0
+          ? Math.round((lastWeight * 0.9) / weightStep) * weightStep
+          : Math.round(lastWeight * 0.9 * 10) / 10);
     return {
       decision: 'DELOAD_RECOMMENDED', nextWeight: roundWeight(nextWeight), targetRepRange: `${minReps}-${maxReps}`,
-      badgeText: '↘️ Разгрузка', badgeColor: 'amber',
+      badgeText: isCounterweight ? '↗️ Больше помощи' : '↘️ Разгрузка', badgeColor: 'amber',
       analysis: 'Две тренировки подряд все рабочие подходы ниже нижней границы повторений.',
-      suggestedAction: `Снизьте вес до ${roundWeight(nextWeight)} кг и восстановите рабочий диапазон.`,
+      suggestedAction: isCounterweight
+        ? `Увеличьте противовес до ${roundWeight(nextWeight)} кг для чистой техники и попадания в диапазон.`
+        : `Снизьте вес до ${roundWeight(nextWeight)} кг и восстановите рабочий диапазон.`,
       consecutivePlateauCount: 0
     };
   }
@@ -203,6 +209,37 @@ export function evaluateDoubleProgression(
 
   // 2. All sets reached max reps
   if (allSetsHitMax) {
+    if (isCounterweight) {
+      if (maxRpe >= rpeThreshold) {
+        return {
+          decision: 'CONSOLIDATE_WEIGHT',
+          nextWeight: lastWeight,
+          targetRepRange: `${maxReps}`,
+          badgeText: '🔄 Закрепление противовеса',
+          badgeColor: 'purple',
+          analysis: `Вы закрыли ${maxReps} повторений на высоком усилии (RPE ${maxRpe}). Закрепите текущий противовес.`,
+          suggestedAction: `Повторите работу с противовесом ${roundWeight(lastWeight)} кг ещё 1 тренировку, затем уменьшим помощь.`,
+          consecutivePlateauCount: 0
+        };
+      }
+      const step = Math.max(weightStep || 2.5, 2.5);
+      const nextWeight = Math.max(0, roundWeight(lastWeight - step));
+      return {
+        decision: 'INCREASE_WEIGHT',
+        nextWeight,
+        targetRepRange: `${minReps}-${minReps + 2}`,
+        badgeText: nextWeight === 0 ? '🏆 Выход на свой вес!' : `⚡ −${roundWeight(lastWeight - nextWeight)} кг помощи`,
+        badgeColor: 'emerald',
+        analysis: nextWeight === 0
+          ? 'Вы уверенно закрыли верх диапазона — можно пробовать работу без противовеса!'
+          : `Отличная работа! Все ${targetSets} ${pluralize(targetSets, ['подход', 'подхода', 'подходов'])} по ${maxReps} повт. закрыты. Снижаем противовес на ${roundWeight(lastWeight - nextWeight)} кг.`,
+        suggestedAction: nextWeight === 0
+          ? 'Выполняйте подходы без противовеса (0 кг помощи) или переходите на свободные брусья/турник.'
+          : `Снизьте противовес до ${nextWeight} кг (меньше помощи — выше нагрузка). Цель: от ${minReps} повт.`,
+        consecutivePlateauCount: 0
+      };
+    }
+
     if (lastWeight < currentTarget - 0.01) return {
       decision: 'INCREASE_REPS', nextWeight: lastWeight, targetRepRange: `${minReps}-${maxReps}`, badgeText: '↔️ Удержание фактического веса', badgeColor: 'blue', analysis: 'Рабочие подходы выполнены с меньшим весом. Сначала закрепите прогресс на фактически поднятом весе.', suggestedAction: `Оставайтесь на ${lastWeight} кг.`, consecutivePlateauCount: 0
     };

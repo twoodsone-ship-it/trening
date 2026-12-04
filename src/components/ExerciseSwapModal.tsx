@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { X, RefreshCw, Check, Dumbbell, ArrowRight, Search, Filter, Plus, AlertCircle, Sparkles } from 'lucide-react';
+import { X, RefreshCw, Check, Dumbbell, ArrowRight, Search, Plus, AlertCircle, Sparkles, Cog, Link2, Activity, Zap, Star } from 'lucide-react';
 import type { Exercise, EquipmentType, MuscleCategory } from '../types/index.ts';
 import { EXERCISE_CATALOG, CatalogExerciseItem } from '../data/exerciseCatalog';
 import { storageService } from '../services/storageService';
@@ -20,9 +20,11 @@ interface ExerciseSwapModalProps {
 
 type TabType = 'recommended' | 'all' | 'Chest' | 'Back' | 'Legs' | 'Shoulders' | 'Arms' | 'Core' | 'Cardio';
 
-const CATEGORY_TABS: { id: TabType; label: string; icon?: string }[] = [
-  { id: 'recommended', label: '⭐ Аналоги' },
-  { id: 'all', label: '🔥 Все (44+)' },
+const CATALOG_EXERCISES_COUNT = Object.keys(EXERCISE_CATALOG).length;
+
+const CATEGORY_TABS: { id: TabType; label: string }[] = [
+  { id: 'recommended', label: 'Аналоги' },
+  { id: 'all', label: `Все (${CATALOG_EXERCISES_COUNT})` },
   { id: 'Chest', label: 'Грудь' },
   { id: 'Back', label: 'Спина' },
   { id: 'Legs', label: 'Ноги' },
@@ -32,23 +34,40 @@ const CATEGORY_TABS: { id: TabType; label: string; icon?: string }[] = [
   { id: 'Cardio', label: 'Кардио' }
 ];
 
-const EQUIPMENT_TABS: { id: EquipmentType | 'all'; label: string; icon: string }[] = [
-  { id: 'all', label: 'Все снаряды', icon: '⚡' },
-  { id: 'barbell', label: 'Штанга', icon: '🏋️' },
-  { id: 'dumbbell', label: 'Гантели', icon: '🥫' },
-  { id: 'machine', label: 'Тренажер / Хаммер', icon: '⚙️' },
-  { id: 'cable', label: 'Блок / Кроссовер', icon: '⛓️' },
-  { id: 'bodyweight', label: 'Свой вес', icon: '🤸' }
+const EQUIPMENT_TABS: { id: EquipmentType | 'all'; label: string }[] = [
+  { id: 'all', label: 'Все снаряды' },
+  { id: 'barbell', label: 'Штанга' },
+  { id: 'dumbbell', label: 'Гантели' },
+  { id: 'machine', label: 'Тренажер / Хаммер' },
+  { id: 'cable', label: 'Блок / Кроссовер' },
+  { id: 'bodyweight', label: 'Свой вес' }
 ];
 
+function EquipmentIcon({ id }: { id: EquipmentType | 'all' }) {
+  const props = { className: 'w-3.5 h-3.5 shrink-0', strokeWidth: 1.75 };
+  switch (id) {
+    case 'barbell':
+    case 'dumbbell':
+      return <Dumbbell {...props} />;
+    case 'machine':
+      return <Cog {...props} />;
+    case 'cable':
+      return <Link2 {...props} />;
+    case 'bodyweight':
+      return <Activity {...props} />;
+    default:
+      return <Zap {...props} />;
+  }
+}
+
 const EQUIPMENT_BADGES: Record<string, { label: string; bg: string; text: string }> = {
-  barbell: { label: 'Штанга', bg: 'bg-rose-500/10', text: 'text-rose-300' },
-  dumbbell: { label: 'Гантели', bg: 'bg-sky-500/10', text: 'text-sky-300' },
-  cable: { label: 'Блок / Кроссовер', bg: 'bg-violet-500/10', text: 'text-violet-300' },
-  machine: { label: 'Тренажер / Хаммер', bg: 'bg-amber-500/10', text: 'text-amber-300' },
-  smith: { label: 'Смит', bg: 'bg-indigo-500/10', text: 'text-indigo-300' },
-  'fixed-barbell': { label: 'Цельная штанга', bg: 'bg-emerald-500/10', text: 'text-emerald-300' },
-  bodyweight: { label: 'Свой вес', bg: 'bg-lime/10', text: 'text-lime' }
+  barbell: { label: 'Штанга', bg: 'bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]', text: 'text-forge-text' },
+  dumbbell: { label: 'Гантели', bg: 'bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]', text: 'text-forge-text' },
+  cable: { label: 'Блок / Кроссовер', bg: 'bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)]', text: 'text-[var(--light-text)]' },
+  machine: { label: 'Тренажер / Хаммер', bg: 'bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)]', text: 'text-[var(--warning-text)]' },
+  smith: { label: 'Смит', bg: 'bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)]', text: 'text-[var(--light-text)]' },
+  'fixed-barbell': { label: 'Цельная штанга', bg: 'bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)]', text: 'text-forge-text' },
+  bodyweight: { label: 'Свой вес', bg: 'bg-[var(--accent-surface)] border border-accent', text: 'text-accent' }
 };
 
 export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
@@ -179,36 +198,36 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in text-white">
-      <div ref={containerRef} {...dialogProps} className="w-full max-w-xl md:max-w-lg surface-panel bg-ink-2 border border-white/10 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[min(92dvh,calc(100dvh-1.5rem))]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-forge-base/90 animate-fade-in text-forge-text">
+      <div ref={containerRef} {...dialogProps} className="w-full max-w-xl md:max-w-lg surface-panel border-2 border-[var(--border-strong)] rounded shadow-[var(--shadow-hard-md)] overflow-hidden flex flex-col max-h-[min(92dvh,calc(100dvh-1.5rem))]">
         
         {/* Header */}
-        <div className="p-3.5 sm:p-4 border-b border-white/10 bg-ink-2 space-y-2.5 sm:space-y-3 shrink-0">
+        <div className="p-3.5 sm:p-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5 sm:space-y-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-lime/10 flex items-center justify-center text-lime shrink-0">
-                <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 animate-spin-slow" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded bg-[var(--accent-surface)] border border-accent flex items-center justify-center text-accent shrink-0">
+                <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={1.75} />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 id="exercise-swap-title" className="font-bold text-sm sm:text-lg text-white truncate">Замена упражнения</h3>
-                <span className="text-xs sm:text-xs text-muted block truncate">
+                <h3 id="exercise-swap-title" className="font-display font-bold uppercase text-base sm:text-lg text-forge-text truncate">Замена упражнения</h3>
+                <span className="text-xs text-muted block truncate">
                   Тренажер занят или отсутствует? Выберите замену:
                 </span>
               </div>
             </div>
             <button 
               onClick={onClose}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-white rounded-xl hover:bg-white/5 active:scale-95 transition shrink-0"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-forge-text rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shrink-0"
               aria-label="Закрыть"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" strokeWidth={1.75} />
             </button>
           </div>
 
           {/* Current Exercise Banner */}
-          <div className="px-3 py-1.5 sm:py-2 bg-lime/10 border border-white/10 rounded-2xl flex items-center justify-between text-xs gap-2">
-            <span className="text-lime font-medium shrink-0">Заменяем:</span>
-            <span className="font-bold text-white truncate text-right">
+          <div className="px-3 py-1.5 sm:py-2 bg-[var(--accent-surface)] border border-accent rounded flex items-center justify-between text-xs gap-2">
+            <span className="text-accent font-medium shrink-0">Заменяем:</span>
+            <span className="font-bold text-forge-text truncate text-right">
               {currentExercise.name}
             </span>
           </div>
@@ -216,41 +235,42 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
           {/* Search bar & Custom Exercise Trigger */}
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted" />
+              <Search className="w-4 h-4 absolute left-3 top-3 text-muted" strokeWidth={1.75} />
               <input
                 type="text"
                 placeholder="Поиск по названию (жим, тяга, штанга, грудь)..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-lime shadow-2xs"
+                className="w-full min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded pl-9 pr-4 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
               />
             </div>
             <button
               onClick={() => setIsCreatingCustom(!isCreatingCustom)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 ${
+              className={`min-h-[44px] px-3 py-2 rounded text-xs font-bold flex items-center gap-1.5 shrink-0 border ${
                 isCreatingCustom
-                  ? 'btn-lime'
-                  : 'bg-lime/10 text-lime border border-white/10 hover:bg-lime/20'
+                  ? 'btn-accent'
+                  : 'bg-[var(--accent-surface)] text-accent border-accent'
               }`}
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" strokeWidth={1.75} />
               <span>{isCreatingCustom ? 'К списку' : '+ Свое'}</span>
             </button>
           </div>
 
           {/* Muscle Category Tabs */}
           {!isCreatingCustom && (
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-white/10 pt-2">
+            <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-[var(--border-subtle)] pt-2">
               {CATEGORY_TABS.map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded text-xs font-bold whitespace-nowrap flex items-center gap-1.5 border ${
                     activeTab === tab.id
-                      ? 'btn-lime shadow-xs'
-                      : 'bg-white/5 text-muted border border-white/10 hover:bg-white/10'
+                      ? 'btn-accent'
+                      : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)]'
                   }`}
                 >
+                  {tab.id === 'recommended' && <Star className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />}
                   <span>{tab.label}</span>
                 </button>
               ))}
@@ -264,13 +284,13 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                 <button
                   key={tab.id}
                   onClick={() => setSelectedEquipment(tab.id)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1 ${
+                  className={`min-h-[44px] px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap flex items-center gap-1.5 border ${
                     selectedEquipment === tab.id
-                      ? 'btn-lime shadow-xs'
-                      : 'bg-white/5 text-muted border border-white/10 hover:bg-white/10'
+                      ? 'btn-accent'
+                      : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)]'
                   }`}
                 >
-                  <span>{tab.icon}</span>
+                  <EquipmentIcon id={tab.id} />
                   <span>{tab.label}</span>
                 </button>
               ))}
@@ -282,9 +302,9 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
         <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5 flex-1 min-h-[280px]">
           {isCreatingCustom ? (
             /* Custom Exercise Creation Form */
-            <form onSubmit={handleSaveCustomExercise} className="bg-ink-2 border border-white/10 rounded-2xl p-4 space-y-3 animate-fade-in text-xs sm:text-sm">
-              <div className="flex items-center gap-2 text-lime font-bold border-b border-white/10 pb-2">
-                <Sparkles className="w-4 h-4" />
+            <form onSubmit={handleSaveCustomExercise} className="bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded p-4 space-y-3 animate-fade-in text-xs sm:text-sm">
+              <div className="flex items-center gap-2 text-accent font-bold border-b border-[var(--border-subtle)] pb-2">
+                <Sparkles className="w-4 h-4" strokeWidth={1.75} />
                 <span>Добавление собственного упражнения</span>
               </div>
 
@@ -298,7 +318,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   placeholder="Например: Жим в тренажере Hammer Strength"
                   value={customName}
                   onChange={e => setCustomName(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-lime"
+                  className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
                 />
               </div>
 
@@ -310,7 +330,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   <select
                     value={customCategory}
                     onChange={e => setCustomCategory(e.target.value as MuscleCategory)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-lime"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
                   >
                     <option value="Chest">Грудь (Chest)</option>
                     <option value="Back">Спина (Back)</option>
@@ -329,13 +349,13 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   <select
                     value={customEquipment}
                     onChange={e => setCustomEquipment(e.target.value as EquipmentType)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-lime"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-3 py-2 text-base text-forge-text focus:outline-none focus:border-accent"
                   >
-                    <option value="barbell">Штанга 🏋️</option>
-                    <option value="dumbbell">Гантели 🥫</option>
-                    <option value="machine">Тренажер / Хаммер ⚙️</option>
-                    <option value="cable">Блок / Кроссовер ⛓️</option>
-                    <option value="bodyweight">Свой вес 🤸</option>
+                    <option value="barbell">Штанга</option>
+                    <option value="dumbbell">Гантели</option>
+                    <option value="machine">Тренажер / Хаммер</option>
+                    <option value="cable">Блок / Кроссовер</option>
+                    <option value="bodyweight">Свой вес</option>
                   </select>
                 </div>
               </div>
@@ -350,7 +370,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                     step="0.5"
                     value={customWeight}
                     onChange={e => setCustomWeight(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-2 py-1.5 text-xs text-center text-white focus:outline-none focus:border-lime"
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
                   />
                 </div>
                 <div>
@@ -360,8 +380,8 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   <input
                     type="number"
                     value={customMinReps}
-                    onChange={e => setCustomMinReps(parseInt(e.target.value) || 8)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-2 py-1.5 text-xs text-center text-white focus:outline-none focus:border-lime"
+                    onChange={e => setCustomMinReps(parseInt(e.target.value, 10) || 8)}
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
                   />
                 </div>
                 <div>
@@ -371,27 +391,27 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                   <input
                     type="number"
                     value={customMaxReps}
-                    onChange={e => setCustomMaxReps(parseInt(e.target.value) || 12)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-2 py-1.5 text-xs text-center text-white focus:outline-none focus:border-lime"
+                    onChange={e => setCustomMaxReps(parseInt(e.target.value, 10) || 12)}
+                    className="w-full min-h-[44px] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded px-2 py-1.5 text-base font-mono tabular-nums text-center text-forge-text focus:outline-none focus:border-accent"
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full py-2.5 btn-lime font-bold rounded-xl shadow-md transition flex items-center justify-center gap-1.5 mt-2"
+                className="w-full min-h-[48px] py-2.5 btn-accent font-bold flex items-center justify-center gap-1.5 mt-2"
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4" strokeWidth={2} />
                 <span>Создать и сразу выбрать это упражнение</span>
               </button>
             </form>
           ) : filteredExercises.length === 0 ? (
             /* Smart Zero-Result Fallback: NEVER a dead end! */
-            <div className="text-center py-8 px-4 bg-ink-2 rounded-2xl border border-white/10 space-y-3">
-              <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/10 flex items-center justify-center text-amber-300">
-                <AlertCircle className="w-6 h-6" />
+            <div className="text-center py-8 px-4 bg-[var(--bg-surface-inset)] rounded border border-[var(--border-subtle)] space-y-3">
+              <div className="w-12 h-12 mx-auto rounded bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning-text)]">
+                <AlertCircle className="w-6 h-6" strokeWidth={1.75} />
               </div>
-              <h4 className="font-bold text-sm text-white">
+              <h4 className="font-bold text-sm text-forge-text">
                 {selectedEquipment !== 'all' 
                   ? 'С выбранным снарядом упражнений не найдено'
                   : 'По вашему запросу ничего не найдено'}
@@ -405,14 +425,14 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                 {selectedEquipment !== 'all' && (
                   <button
                     onClick={() => setSelectedEquipment('all')}
-                    className="px-4 py-2 btn-lime font-bold text-xs rounded-xl transition shadow-xs"
+                    className="min-h-[44px] px-4 py-2 btn-accent font-bold text-xs"
                   >
-                    Сбросить фильтр снаряда ⚡
+                    Сбросить фильтр снаряда
                   </button>
                 )}
                 <button
                   onClick={() => setIsCreatingCustom(true)}
-                  className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white font-bold text-xs rounded-xl transition border border-white/10"
+                  className="min-h-[44px] px-4 py-2 bg-[var(--bg-surface-elevated)] text-forge-text font-bold text-xs rounded border border-[var(--border-strong)]"
                 >
                   + Своё упражнение
                 </button>
@@ -423,7 +443,7 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
             filteredExercises.map(alt => {
               const badge = EQUIPMENT_BADGES[alt.equipment] || {
                 label: alt.equipment,
-                bg: 'bg-white/5',
+                bg: 'bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)]',
                 text: 'text-muted'
               };
 
@@ -433,27 +453,27 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                 <div
                   key={alt.id}
                   onClick={() => onSelectAlternative(alt)}
-                  className="p-3 sm:p-3.5 bg-white/5 hover:bg-lime/10 border border-white/10 hover:border-lime rounded-2xl cursor-pointer transition flex items-center justify-between gap-3 group shadow-2xs"
+                  className="p-3 sm:p-3.5 bg-[var(--bg-surface-inset)] hover:border-accent border border-[var(--border-subtle)] rounded cursor-pointer transition-colors flex items-center justify-between gap-3 group"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${badge.bg} ${badge.text}`}>
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-[3px] ${badge.bg} ${badge.text}`}>
                         {badge.label}
                       </span>
                       {isDirectAlt && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-lime/10 text-lime border border-white/10">
-                          ⭐ Прямой аналог
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-accent inline-flex items-center gap-1">
+                          <Star className="w-3 h-3 shrink-0" strokeWidth={1.75} /> Прямой аналог
                         </span>
                       )}
-                      <span className="text-xs text-muted font-mono">
+                      <span className="text-xs text-muted font-mono tabular-nums">
                         {alt.defaultSets}×{alt.minReps}-{alt.maxReps} повт.
                       </span>
-                      <span className="text-xs font-mono text-lime font-bold">
+                      <span className="text-xs font-mono tabular-nums text-accent font-bold">
                         ~{alt.defaultWeight} кг
                       </span>
                     </div>
 
-                    <h4 className="font-bold text-sm text-white group-hover:text-lime transition truncate">
+                    <h4 className="font-bold text-sm text-forge-text group-hover:text-accent transition truncate">
                       {alt.name}
                     </h4>
 
@@ -462,9 +482,9 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
                     </p>
                   </div>
 
-                  <button className="px-3 py-1.5 btn-lime font-bold text-xs rounded-xl shadow-xs transition shrink-0 flex items-center gap-1">
+                  <button className="min-h-[44px] px-3 py-1.5 btn-accent font-bold text-xs shrink-0 flex items-center gap-1">
                     <span>Выбрать</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </button>
                 </div>
               );
@@ -473,11 +493,11 @@ export const ExerciseSwapModal: React.FC<ExerciseSwapModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-white/10 bg-ink-2 flex justify-between items-center text-xs text-muted shrink-0">
+        <div className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex justify-between items-center text-xs text-muted shrink-0">
           <span>{filteredExercises.length} доступных вариантов замены</span>
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white font-bold rounded-xl transition border border-white/10"
+            className="min-h-[44px] px-4 py-2 bg-[var(--bg-surface-elevated)] text-forge-text font-bold rounded border border-[var(--border-strong)]"
           >
             Закрыть
           </button>

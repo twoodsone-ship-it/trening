@@ -2,6 +2,7 @@ import type {
   AppSettings,
   ActiveProgram,
   CompletedWorkout,
+  DayType,
   WorkoutTemplate,
   ActiveWorkout,
   Exercise,
@@ -15,12 +16,25 @@ import { createTrialSet, shouldCreateTrialSet } from '../utils/trialSet';
 import { roundWeight } from '../utils/roundWeight';
 import { sanitizeNumber } from '../utils/workoutMath';
 import {
-  normalizeMuscleCategory,
-  normalizeEquipment,
+  calculateSessionEpley1RM,
+  isModeWeightExempt,
+  normalizeHeavyLightConfig,
+  resolveExercise1RM
+} from '../utils/heavyLight';
+import {
+  applyCalibrationToTemplates,
+  calculateCalibrated1RM,
+  TRANSFER_MAP,
+  type CalibrationInput
+} from '../utils/calibration';
+import {
   resolveAnimationType,
   resolveTechnique,
-  resolveAlternatives
+  resolveAlternatives,
+  normalizeMuscleCategory,
+  normalizeEquipment
 } from '../utils/catalogEnrichment';
+import { trackProgramSwaps } from '../utils/workoutNotes';
 
 import {
   hasValidCompletedSet,
@@ -87,7 +101,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   barbellWeightKg: 20,
   unit: 'kg',
   theme: 'dark',
-  currentWeek: 'A'
+  currentWeek: 'A',
+  heavyLightConfig: normalizeHeavyLightConfig(),
+  heavyCompoundOnly: true
 };
 const corruptKeys = new Set<string>();
 
@@ -130,6 +146,19 @@ export function migrateExercise(rawEx: any): Exercise {
   const equipment = catalogItem?.equipment || normalizeEquipment(rawEx.equipment, rawEx.name);
   const exerciseId = rawEx.id || ('ex-' + Date.now());
 
+  const history = Array.isArray(rawEx.history) ? rawEx.history : [];
+  const trackingMode = rawEx.trackingMode || catalogItem?.trackingMode || (exerciseId === 'plank' ? 'duration' : 'reps');
+  const stored1RM = typeof rawEx.estimated1RM === 'number' && Number.isFinite(rawEx.estimated1RM) && rawEx.estimated1RM > 0
+    ? Math.round(rawEx.estimated1RM * 10) / 10
+    : resolveExercise1RM({ estimated1RM: undefined, history, trackingMode });
+  const latestModeWeight = (mode: DayType): number | undefined => {
+    const rawVal = mode === 'heavy' ? rawEx.heavyWeight : rawEx.lightWeight;
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) return roundWeight(rawVal);
+    const session = history.filter((s: any) => s && s.dayType === mode && s.phase !== 'deload' && isValidExerciseSession(s)).at(-1);
+    if (!session) return undefined;
+    return extractWorkingWeightFromSets(session.sets || []) ?? (session.weight > 0 ? roundWeight(session.weight) : undefined);
+  };
+
   return {
     id: exerciseId,
     name: rawEx.name || catalogItem?.name || 'Упражнение',
@@ -142,18 +171,24 @@ export function migrateExercise(rawEx: any): Exercise {
     weekVariant: rawEx.weekVariant || 'both',
     supersetGroupId: rawEx.supersetGroupId,
     targetSets: Number(rawEx.targetSets) || catalogItem?.defaultSets || 3,
-    minReps: exerciseId === 'plank' ? 0 : Number(rawEx.minReps) || catalogItem?.minReps || 8,
-    maxReps: exerciseId === 'plank' ? 0 : Number(rawEx.maxReps) || catalogItem?.maxReps || 12,
+    minReps: trackingMode === 'duration' ? 0 : Number(rawEx.minReps) || catalogItem?.minReps || 8,
+    maxReps: trackingMode === 'duration' ? 0 : Number(rawEx.maxReps) || catalogItem?.maxReps || 12,
     weightStep: rawEx.weightStep !== undefined ? Number(rawEx.weightStep) : (catalogItem?.weightStep ?? 2.5),
     currentWeight: rawEx.currentWeight !== undefined
       ? Number(rawEx.currentWeight)
       : (catalogItem?.defaultWeight ?? 50),
+    estimated1RM: stored1RM,
+    heavyWeight: latestModeWeight('heavy'),
+    lightWeight: latestModeWeight('light'),
     restSeconds: Number(rawEx.restSeconds) || catalogItem?.restSeconds || 90,
-    trackingMode: exerciseId === 'plank' ? 'duration' : rawEx.trackingMode || catalogItem?.trackingMode || 'reps',
-    defaultDurationSeconds: exerciseId === 'plank' ? (Number(rawEx.defaultDurationSeconds) || 45) : Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds,
+    trackingMode,
+    defaultDurationSeconds: trackingMode === 'duration' ? (Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds || 45) : Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds,
     cardioIntensity: rawEx.cardioIntensity || catalogItem?.cardioIntensity,
+    isCounterweight: rawEx.isCounterweight ?? catalogItem?.isCounterweight,
+    unilateral: rawEx.unilateral ?? catalogItem?.unilateral,
+    coachNote: typeof rawEx.coachNote === 'string' && rawEx.coachNote.trim() ? rawEx.coachNote.trim() : undefined,
     notes: rawEx.notes,
-    history: Array.isArray(rawEx.history) ? rawEx.history : []
+    history
   };
 }
 
@@ -207,6 +242,12 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
       trackingMode: rawEx.trackingMode || catalogItem?.trackingMode || 'reps',
       defaultDurationSeconds: Number(rawEx.defaultDurationSeconds) || catalogItem?.defaultDurationSeconds,
       cardioIntensity: rawEx.cardioIntensity || catalogItem?.cardioIntensity,
+      isCounterweight: rawEx.isCounterweight ?? catalogItem?.isCounterweight,
+      unilateral: rawEx.unilateral ?? catalogItem?.unilateral,
+      coachNote: typeof rawEx.coachNote === 'string' ? rawEx.coachNote : undefined,
+      discomfort: Boolean(rawEx.discomfort),
+      discomfortNote: typeof rawEx.discomfortNote === 'string' ? rawEx.discomfortNote : undefined,
+      swappedFromId: typeof rawEx.swappedFromId === 'string' ? rawEx.swappedFromId : undefined,
       sets: Array.isArray(rawEx.sets) ? rawEx.sets : [],
       recommendation: rawEx.recommendation || {
         decision: 'FIRST_SESSION',
@@ -234,6 +275,8 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
     templateId: workout.templateId || 'custom',
     templateName: workoutNameLabel(workout.templateName || 'Тренировка'),
     readiness: (workout.readiness as ReadinessLevel) || 'optimal',
+    dayType: workout.dayType === 'heavy' || workout.dayType === 'light' ? workout.dayType : undefined,
+    workoutMode: workout.workoutMode === 'calibration' ? 'calibration' : undefined,
     startTime: Number(workout.startTime) || Date.now(),
     cycleWeek: workout.cycleWeek,
     cyclePhase: workout.cyclePhase,
@@ -262,13 +305,14 @@ export function deriveExerciseHistoryFromCompletedWorkouts(
   const sortedHistory = [...history].sort((a, b) => a.endTime - b.endTime);
   for (const workout of sortedHistory) {
     historyWorkoutIds.add(workout.id);
+    if (workout.workoutMode === 'calibration') continue;
     const completedEx = workout.exercises.find(e => e.exerciseId === exerciseId);
     if (!completedEx || !hasValidCompletedSet(completedEx)) continue;
 
     const workingSets = completedEx.sets.filter(s => isValidCompletedSet(s, completedEx.trackingMode));
     const totalVol = workingSets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
     const totalDuration = workingSets.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
-    const maxSet1RM = Math.max(...workingSets.map(s => (!s.reps || s.reps <= 0 || !s.weight || s.weight <= 0 ? 0 : s.weight * (1 + s.reps / 30))), 0);
+    const maxSet1RM = calculateSessionEpley1RM(completedEx.sets, completedEx.trackingMode);
 
     result.push({
       id: 'derived-' + workout.id + '-' + completedEx.exerciseId,
@@ -281,9 +325,10 @@ export function deriveExerciseHistoryFromCompletedWorkouts(
       sets: completedEx.sets.map(s => ({ ...s, weight: roundWeight(s.weight), completed: s.completed !== false })),
       totalVolume: Math.round(totalVol),
       totalDurationSeconds: totalDuration || undefined,
-      estimated1RM: Math.round(maxSet1RM * 10) / 10,
+      estimated1RM: maxSet1RM,
       progressionNote: completedEx.progression?.badgeText,
       phase: workout.cyclePhase === 'deload' ? 'deload' : undefined,
+      dayType: workout.dayType,
       decision: workout.cyclePhase === 'deload' ? undefined : completedEx.progression?.decision
     });
   }
@@ -363,6 +408,38 @@ export function partitionRawHistory(raw: string | null): { valid: CompletedWorko
     corruptKeys.add(STORAGE_KEYS.HISTORY);
     console.warn('Failed to load history');
     return { valid: [], rejected: [] };
+  }
+}
+
+function syncExerciseStateFromHistory(exercise: Exercise, allHistory: CompletedWorkout[]): void {
+  const allSessions = deriveExerciseHistoryFromCompletedWorkouts(exercise.id, allHistory, exercise.history);
+  const nonDeload = allSessions.filter(s => s.phase !== 'deload' && s.progressionNote !== 'Разгрузочная неделя');
+  const exempt = isModeWeightExempt(exercise);
+
+  let best1RM = 0;
+  for (const s of nonDeload) {
+    const fromSets = Array.isArray(s.sets) && s.sets.length > 0
+      ? calculateSessionEpley1RM(s.sets, exercise.trackingMode)
+      : 0;
+    const candidate = fromSets > 0 ? fromSets : (s.estimated1RM || 0);
+    if (candidate > best1RM) best1RM = candidate;
+  }
+  exercise.estimated1RM = best1RM > 0 ? Math.round(best1RM * 10) / 10 : undefined;
+
+  const latestWeightFor = (predicate: (s: ExerciseSession) => boolean): number | undefined => {
+    const latest = nonDeload.filter(predicate).at(-1);
+    if (!latest) return undefined;
+    return extractWorkingWeightFromSets(latest.sets || []) ?? (latest.weight ? roundWeight(latest.weight) : undefined);
+  };
+
+  if (!exempt) {
+    exercise.heavyWeight = latestWeightFor(s => s.dayType === 'heavy');
+    exercise.lightWeight = latestWeightFor(s => s.dayType === 'light');
+  }
+
+  const latestNormalWeight = latestWeightFor(s => !s.dayType);
+  if (latestNormalWeight != null) {
+    exercise.currentWeight = roundWeight(latestNormalWeight);
   }
 }
 
@@ -487,35 +564,21 @@ export const storageService = {
               const workingSets = updatedEx.sets.filter(s => isValidCompletedSet(s, updatedEx.trackingMode));
               const totalVol = workingSets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
               const totalDuration = workingSets.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
-              const maxSet1RM = Math.max(...workingSets.map(s => {
-                if (!s.reps || s.reps <= 0 || !s.weight || s.weight <= 0) return 0;
-                return s.weight * (1 + s.reps / 30);
-              }), 0);
+              const maxSet1RM = calculateSessionEpley1RM(updatedEx.sets, updatedEx.trackingMode);
 
               matchingSession.weight = roundWeight(updatedEx.workingWeight);
               matchingSession.sets = updatedEx.sets.map(s => ({ ...s, weight: roundWeight(s.weight), completed: s.completed !== false }));
               matchingSession.totalVolume = Math.round(totalVol);
               matchingSession.totalDurationSeconds = totalDuration || undefined;
-              matchingSession.estimated1RM = Math.round(maxSet1RM * 10) / 10;
+              matchingSession.estimated1RM = maxSet1RM;
             }
-
-            const nonDeloadSessions = exercise.history.filter(s => s.phase !== 'deload');
-            const latestSession = nonDeloadSessions.at(-1);
-            if (latestSession) {
-              const recomputedWeight = extractWorkingWeightFromSets(latestSession.sets || []) ?? (latestSession.weight ? roundWeight(latestSession.weight) : undefined);
-              if (recomputedWeight != null) {
-                exercise.currentWeight = roundWeight(recomputedWeight);
-              }
-            }
+            syncExerciseStateFromHistory(exercise, nextHistory);
           }
         } else if (updatedEx && hasValidCompletedSet(updatedEx)) {
           const workingSets = updatedEx.sets.filter(s => isValidCompletedSet(s, updatedEx.trackingMode));
           const totalVol = workingSets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
           const totalDuration = workingSets.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
-          const maxSet1RM = Math.max(...workingSets.map(s => {
-            if (!s.reps || s.reps <= 0 || !s.weight || s.weight <= 0) return 0;
-            return s.weight * (1 + s.reps / 30);
-          }), 0);
+          const maxSet1RM = calculateSessionEpley1RM(updatedEx.sets, updatedEx.trackingMode);
 
           exercise.history.push({
             id: 'h-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
@@ -528,21 +591,14 @@ export const storageService = {
             sets: updatedEx.sets.map(s => ({ ...s, weight: roundWeight(s.weight), completed: s.completed !== false })),
             totalVolume: Math.round(totalVol),
             totalDurationSeconds: totalDuration || undefined,
-            estimated1RM: Math.round(maxSet1RM * 10) / 10,
+            estimated1RM: maxSet1RM,
             progressionNote: updatedEx.progression?.badgeText,
             phase: updatedWorkout.cyclePhase === 'deload' ? 'deload' : undefined,
+            dayType: updatedWorkout.dayType,
             decision: updatedWorkout.cyclePhase === 'deload' ? undefined : updatedEx.progression?.decision
           });
           exercise.history.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-          const nonDeloadSessions = exercise.history.filter(s => s.phase !== 'deload');
-          const latestSession = nonDeloadSessions.at(-1);
-          if (latestSession) {
-            const recomputedWeight = extractWorkingWeightFromSets(latestSession.sets || []) ?? (latestSession.weight ? roundWeight(latestSession.weight) : undefined);
-            if (recomputedWeight != null) {
-              exercise.currentWeight = roundWeight(recomputedWeight);
-            }
-          }
+          syncExerciseStateFromHistory(exercise, nextHistory);
         }
       });
     });
@@ -584,14 +640,7 @@ export const storageService = {
         const hasSession = exercise.history.some(s => s.workoutId === id);
         if (hasSession) {
           exercise.history = exercise.history.filter(s => s.workoutId !== id);
-          const nonDeloadSessions = exercise.history.filter(s => s.phase !== 'deload');
-          const latestSession = nonDeloadSessions.at(-1);
-          if (latestSession) {
-            const recomputedWeight = extractWorkingWeightFromSets(latestSession.sets || []) ?? (latestSession.weight ? roundWeight(latestSession.weight) : undefined);
-            if (recomputedWeight != null) {
-              exercise.currentWeight = roundWeight(recomputedWeight);
-            }
-          }
+          syncExerciseStateFromHistory(exercise, nextHistory);
         }
       });
     });
@@ -629,18 +678,51 @@ export const storageService = {
     const previousTemplates = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
     const previousHistory = rawHistory;
     history.unshift(recordedWorkout);
-    const templates = this.getTemplates();
+    let templates = this.getTemplates();
     const workoutTemplate = templates.find(t => t.id === workout.templateId);
-    if (templates.length) {
+    if (workout.workoutMode === 'calibration' && templates.length) {
+      const calibrationInputs: CalibrationInput[] = [];
+      recordedWorkout.exercises.forEach(completedEx => {
+        if (!hasValidCompletedSet(completedEx)) return;
+        const mapping = TRANSFER_MAP[completedEx.exerciseId];
+        if (!mapping) return;
+        const workingSets = completedEx.sets.filter(s => isValidCompletedSet(s, completedEx.trackingMode) && s.type !== 'dropset');
+        let bestSet: { weight: number; reps: number; rpe?: number; score: number } | null = null;
+        for (const s of workingSets) {
+          const score = calculateCalibrated1RM(s.weight || 0, s.reps || 0, s.rpe);
+          if (score > 0 && (!bestSet || score > bestSet.score)) {
+            bestSet = { weight: s.weight, reps: s.reps, rpe: s.rpe, score };
+          }
+        }
+        if (bestSet) {
+          calibrationInputs.push({
+            pattern: mapping.pattern,
+            exerciseId: completedEx.exerciseId,
+            weight: bestSet.weight,
+            reps: bestSet.reps,
+            rpe: bestSet.rpe
+          });
+        }
+      });
+      if (calibrationInputs.length > 0) {
+        templates = applyCalibrationToTemplates(templates, calibrationInputs, { overwriteExisting: false }).templates;
+      }
+    } else if (templates.length) {
       recordedWorkout.exercises.forEach(completedEx => {
         if (!hasValidCompletedSet(completedEx)) return;
 
-        let owner = templates.find(t => t.exercises.some(e => e.id === completedEx.exerciseId));
-        let exercise = owner?.exercises.find(e => e.id === completedEx.exerciseId);
-        if (!exercise && workoutTemplate) {
-          owner = workoutTemplate;
+        const matchingExercises: Exercise[] = [];
+        for (const template of templates) {
+          for (const candidate of template.exercises) {
+            if (candidate.id === completedEx.exerciseId) {
+              matchingExercises.push(candidate);
+            }
+          }
+        }
+
+        if (matchingExercises.length === 0 && workoutTemplate) {
           const catalog = EXERCISE_CATALOG[completedEx.exerciseId];
-          exercise = {
+          const createdExercise: Exercise = {
             id: completedEx.exerciseId,
             name: completedEx.name,
             category: completedEx.category,
@@ -660,47 +742,70 @@ export const storageService = {
             cardioIntensity: catalog?.cardioIntensity,
             history: []
           };
-          owner.exercises.push(exercise);
+          workoutTemplate.exercises.push(createdExercise);
+          matchingExercises.push(createdExercise);
         }
-        if (!exercise) return;
+        if (matchingExercises.length === 0) return;
+
         const actualWeight = extractWorkingWeightFromSets(completedEx.sets);
         const workingSets = completedEx.sets.filter(s => isValidCompletedSet(s, completedEx.trackingMode));
-        if (workout.cyclePhase !== 'deload' && actualWeight != null) {
-          exercise.currentWeight = roundWeight(actualWeight);
-        }
-
         const totalVol = workingSets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
         const totalDuration = workingSets.reduce((sum, s) => sum + (s.durationSeconds || 0), 0);
-        const maxSet1RM = Math.max(...workingSets.map(s => {
-          if (!s.reps || s.reps <= 0 || !s.weight || s.weight <= 0) return 0;
-          return s.weight * (1 + s.reps / 30);
-        }), 0);
+        const maxSet1RM = calculateSessionEpley1RM(completedEx.sets, completedEx.trackingMode);
 
-        exercise.history.push({
-          id: 'h-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
-          workoutId: workout.id,
-          date: new Date(workout.endTime).toISOString(),
-          targetSets: completedEx.targetSets,
-          minReps: completedEx.minReps,
-          maxReps: completedEx.maxReps,
-          weight: roundWeight(completedEx.workingWeight),
-          sets: completedEx.sets.map(s => ({ ...s, weight: roundWeight(s.weight), completed: s.completed !== false })),
-          totalVolume: Math.round(totalVol),
-          totalDurationSeconds: totalDuration || undefined,
-          estimated1RM: Math.round(maxSet1RM * 10) / 10,
-          progressionNote: completedEx.progression.badgeText,
-          phase: workout.cyclePhase === 'deload' ? 'deload' : undefined,
-          decision: workout.cyclePhase === 'deload' ? undefined : completedEx.progression.decision
+        matchingExercises.forEach((exercise, idx) => {
+          const exempt = isModeWeightExempt(exercise);
+          if (workout.cyclePhase !== 'deload') {
+            if (maxSet1RM > 0 && exercise.trackingMode !== 'duration' && exercise.category !== 'Cardio') {
+              exercise.estimated1RM = Math.max(exercise.estimated1RM || 0, maxSet1RM);
+            }
+            if (actualWeight != null) {
+              if (!workout.dayType || exercise.isCounterweight) {
+                exercise.currentWeight = roundWeight(actualWeight);
+              } else if (!exempt) {
+                if (workout.dayType === 'heavy') {
+                  exercise.heavyWeight = roundWeight(actualWeight);
+                } else {
+                  exercise.lightWeight = roundWeight(actualWeight);
+                }
+              }
+            }
+          }
+
+          exercise.history.push({
+            id: 'h-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).substring(2, 6),
+            workoutId: workout.id,
+            date: new Date(workout.endTime).toISOString(),
+            targetSets: completedEx.targetSets,
+            minReps: completedEx.minReps,
+            maxReps: completedEx.maxReps,
+            weight: roundWeight(completedEx.workingWeight),
+            sets: completedEx.sets.map(s => ({ ...s, weight: roundWeight(s.weight), completed: s.completed !== false })),
+            totalVolume: Math.round(totalVol),
+            totalDurationSeconds: totalDuration || undefined,
+            estimated1RM: maxSet1RM,
+            progressionNote: completedEx.progression.badgeText,
+            phase: workout.cyclePhase === 'deload' ? 'deload' : undefined,
+            dayType: workout.dayType,
+            decision: workout.cyclePhase === 'deload' ? undefined : completedEx.progression.decision
+          });
         });
       });
     }
     compactTemplatesExerciseHistory(templates, history);
+    const currentProg = this.getActiveProgram();
+    const updatedProg = workout.workoutMode !== 'calibration'
+      ? trackProgramSwaps(currentProg, recordedWorkout.exercises)
+      : currentProg;
     try {
       preserveCorruptValue(STORAGE_KEYS.TEMPLATES);
       preserveCorruptValue(STORAGE_KEYS.HISTORY);
       localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(templates));
       localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
       localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify([...history, ...rejected]));
+      if (updatedProg && updatedProg !== currentProg) {
+        this.saveActiveProgram(updatedProg);
+      }
       if (typeof navigator !== 'undefined' && navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined);
     } catch (error) {
       if (previousTemplates == null) localStorage.removeItem(STORAGE_KEYS.TEMPLATES);
@@ -715,12 +820,20 @@ export const storageService = {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (data) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
+        const parsed = JSON.parse(data);
+        return {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          heavyLightConfig: normalizeHeavyLightConfig(parsed?.heavyLightConfig)
+        };
       }
     } catch {
       // fallback
     }
-    return { ...DEFAULT_SETTINGS };
+    return {
+      ...DEFAULT_SETTINGS,
+      heavyLightConfig: normalizeHeavyLightConfig()
+    };
   },
 
   saveSettings(settings: AppSettings) {
@@ -862,7 +975,14 @@ export const storageService = {
         localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
       }
       if (nextHistory) { preserveCorruptValue(STORAGE_KEYS.HISTORY); localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(nextHistory)); }
-      if (data.settings) localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
+      if (data.settings) {
+        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
+        if (data.settings.activeProgram) {
+          localStorage.setItem(STORAGE_KEYS.ACTIVE_PROGRAM, JSON.stringify(data.settings.activeProgram));
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROGRAM);
+        }
+      }
       if (data.customExercises) localStorage.setItem(STORAGE_KEYS.CUSTOM_EXERCISES, JSON.stringify(data.customExercises));
       if (nextActiveWorkout !== undefined) {
         if (nextActiveWorkout) localStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(nextActiveWorkout));
@@ -882,6 +1002,7 @@ export const storageService = {
     localStorage.removeItem(STORAGE_KEYS.HISTORY);
     localStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT);
     localStorage.removeItem(STORAGE_KEYS.SETTINGS);
+    localStorage.removeItem(STORAGE_KEYS.ACTIVE_PROGRAM);
     localStorage.removeItem(STORAGE_KEYS.CUSTOM_EXERCISES);
     localStorage.setItem('ironforge_templates_version', TEMPLATES_VERSION);
     const freshTemplates = cloneDefaultTemplates();
@@ -900,7 +1021,8 @@ export const storageService = {
         ...p,
         gymProfile: p.gymProfile || this.getSettings().gymProfile || 'full',
         coreSessionsPerWeek: p.coreSessionsPerWeek ?? 2,
-        cardioSessionsPerWeek: p.cardioSessionsPerWeek ?? (p.goal === 'cut' ? Math.min(3, p.daysPerWeek) : p.goal === 'recomp' ? Math.min(2, p.daysPerWeek) : 0)
+        cardioSessionsPerWeek: p.cardioSessionsPerWeek ?? (p.goal === 'cut' ? Math.min(3, p.daysPerWeek) : p.goal === 'recomp' ? Math.min(2, p.daysPerWeek) : 0),
+        alternateHeavyLight: Boolean(p.alternateHeavyLight)
       });
       const fromSettings = this.getSettings().activeProgram;
       if (fromSettings) return normalize(fromSettings);

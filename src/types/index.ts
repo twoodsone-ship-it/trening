@@ -14,6 +14,18 @@ export type WorkoutSetType = 'warmup' | 'working' | 'failure' | 'dropset';
 
 export type ReadinessLevel = 'optimal' | 'tired' | 'sleep_deprived';
 
+export type DayType = 'heavy' | 'light';
+
+export interface DayModeConfig {
+  minReps: number;
+  maxReps: number;
+  percent1RM: number;
+  restSeconds: number;
+  targetSets: number;
+}
+
+export type HeavyLightConfig = Record<DayType, DayModeConfig>;
+
 export interface WorkoutSet {
   id: string;
   setNumber: number;
@@ -52,6 +64,7 @@ export interface ExerciseSession {
   sets: SetHistoryEntry[];
   progressionNote?: string;
   phase?: 'deload';
+  dayType?: DayType;
   decision?: ProgressionDecision;
   totalVolume: number;
   totalDurationSeconds?: number;
@@ -75,8 +88,14 @@ export interface Exercise {
   maxReps: number;
   weightStep: number;
   currentWeight: number;
+  estimated1RM?: number;
+  heavyWeight?: number;
+  lightWeight?: number;
   restSeconds: number;
   notes?: string;
+  coachNote?: string;
+  isCounterweight?: boolean;
+  unilateral?: boolean;
   trackingMode?: 'reps' | 'duration' | 'distance';
   categoryAdjusted?: boolean;
   defaultDurationSeconds?: number;
@@ -138,17 +157,34 @@ export interface ActiveExerciseSession {
     sets: SetHistoryEntry[];
   };
   /** Compact history for in-workout progress chart */
-  historySessions?: { date: string; weight: number; totalVolume: number; totalDurationSeconds?: number }[];
+  historySessions?: {
+    date: string;
+    weight: number;
+    totalVolume: number;
+    totalDurationSeconds?: number;
+    estimated1RM?: number;
+    dayType?: DayType;
+  }[];
   trackingMode?: 'reps' | 'duration' | 'distance';
   categoryAdjusted?: boolean;
+  coachNote?: string;
+  isCounterweight?: boolean;
+  unilateral?: boolean;
+  discomfort?: boolean;
+  discomfortNote?: string;
+  swappedFromId?: string;
   defaultDurationSeconds?: number;
   cardioIntensity?: 'easy' | 'moderate' | 'intervals';
 }
+
+export type WorkoutMode = 'standard' | 'calibration';
 
 export interface ActiveWorkout {
   templateId: string;
   templateName: string;
   readiness?: ReadinessLevel;
+  dayType?: DayType;
+  workoutMode?: WorkoutMode;
   startTime: number;
   cycleWeek?: number;
   cyclePhase?: 'base' | 'progress' | 'overload' | 'deload';
@@ -160,6 +196,8 @@ export interface CompletedWorkout {
   templateId: string;
   templateName: string;
   readiness?: ReadinessLevel;
+  dayType?: DayType;
+  workoutMode?: WorkoutMode;
   startTime: number;
   endTime: number;
   durationMinutes: number;
@@ -177,7 +215,10 @@ export interface CompletedWorkout {
     maxReps: number;
     workingWeight: number;
     trackingMode?: 'reps' | 'duration' | 'distance';
-  categoryAdjusted?: boolean;
+    categoryAdjusted?: boolean;
+    discomfort?: boolean;
+    discomfortNote?: string;
+    swappedFromId?: string;
     sets: SetHistoryEntry[];
     progression: ProgressionRecommendation;
   }[];
@@ -203,6 +244,15 @@ export interface ActiveProgram {
   coreSessionsPerWeek?: 0 | 1 | 2 | 3 | 4;
   /** Planned cardio finishers; zero disables generated cardio. */
   cardioSessionsPerWeek?: number;
+  /** Alternate between heavy (strength) and light (volume) training days. */
+  alternateHeavyLight?: boolean;
+  /** Manual cycle deload control for the active 4-week block */
+  deloadOverride?: 'force' | 'skip';
+  deloadOverrideBlock?: number;
+  /** Tracks repeated consecutive swaps per template exerciseId */
+  swapCounts?: Record<string, { targetId: string; count: number }>;
+  /** Optional general note applied from AI coach sync */
+  coachSummaryNote?: string;
 }
 
 export interface ProgramAdaptationAdvice {
@@ -231,6 +281,11 @@ export interface AppSettings {
   currentWeek: 'A' | 'B';
   activeProgram?: ActiveProgram | null;
   gymProfile?: GymProfile;
+  heavyLightConfig?: HeavyLightConfig;
+  /** Keep isolation exercises in hypertrophy rep range (8-12) on heavy days */
+  heavyCompoundOnly?: boolean;
+  /** Preferred gym dumbbell step (1, 2, or 2.5 kg) for calibration */
+  dumbbellStepKg?: 1 | 2 | 2.5;
 }
 
 export type HapticEvent =

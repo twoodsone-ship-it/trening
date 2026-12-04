@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { X, Copy, Check, Share2, Sparkles, AlertCircle } from 'lucide-react';
 import type { CompletedWorkout, AppSettings } from '../types';
-import { buildAiReviewReport } from '../utils/aiReview';
+import { buildAiReviewReport, buildWeeklyCoachSummary } from '../utils/aiReview';
+import type { AiCoachApplyResult } from '../utils/aiCoachSync';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { cn } from '../utils/cn';
 
@@ -10,16 +11,23 @@ interface AiReviewModalProps {
   history: CompletedWorkout[];
   settings: AppSettings;
   onClose: () => void;
+  onApplyAiCoach?: (rawReplyText: string) => AiCoachApplyResult | null;
+  initialMode?: 'ai' | 'weekly' | 'apply';
 }
 
 export const AiReviewModal: React.FC<AiReviewModalProps> = ({
   isOpen,
   history,
   settings,
-  onClose
+  onClose,
+  onApplyAiCoach,
+  initialMode = 'ai'
 }) => {
+  const [viewMode, setViewMode] = useState<'ai' | 'weekly' | 'apply'>(initialMode);
   const [period, setPeriod] = useState<'2w' | '4w' | 'last8'>('2w');
   const [userNote, setUserNote] = useState('');
+  const [aiReplyInput, setAiReplyInput] = useState('');
+  const [applyStatus, setApplyStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const touchStartY = useRef<number | null>(null);
@@ -31,11 +39,36 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
   });
 
   const reportText = useMemo(() => {
+    if (viewMode === 'weekly') {
+      return buildWeeklyCoachSummary(history, settings, {
+        userNote: userNote.trim() ? userNote.trim() : undefined
+      });
+    }
     return buildAiReviewReport(history, settings, {
       period,
       userNote: userNote.trim() ? userNote.trim() : undefined
     });
-  }, [history, settings, period, userNote]);
+  }, [history, settings, period, userNote, viewMode]);
+
+  const handleApplyReply = () => {
+    if (!onApplyAiCoach) return;
+    const res = onApplyAiCoach(aiReplyInput);
+    if (!res) {
+      setApplyStatus({ ok: false, text: 'Не найден JSON-блок от ИИ. Вставьте весь ответ ИИ с массивом или объектом правок.' });
+      return;
+    }
+    const parts: string[] = [];
+    if (res.commentsCount > 0) parts.push(`комментариев: ${res.commentsCount}`);
+    if (res.weightUpdatesCount > 0) parts.push(`весов: ${res.weightUpdatesCount}`);
+    if (res.repOrSetUpdatesCount > 0) parts.push(`сетов/повторов: ${res.repOrSetUpdatesCount}`);
+    if (res.swappedCount > 0) parts.push(`замен: ${res.swappedCount}`);
+    if (res.deloadUpdated) parts.push('обновлена разгрузка');
+    setApplyStatus({
+      ok: true,
+      text: parts.length ? `Применено (${parts.join(', ')})` : 'Рекомендации применены к программе'
+    });
+    setAiReplyInput('');
+  };
 
   if (!isOpen) return null;
 
@@ -103,11 +136,11 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
   const isNearLimit = charCount > 11500;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-forge-base/90 animate-fade-in">
       <div
         ref={containerRef}
         {...dialogProps}
-        className="w-full max-w-2xl surface-panel bg-ink-2 border border-white/10 rounded-t-3xl sm:rounded-2xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col text-white shadow-2xl animate-slide-up"
+        className="w-full max-w-2xl surface-panel border-2 border-[var(--border-strong)] max-h-[92dvh] sm:max-h-[88dvh] flex flex-col text-forge-text shadow-[var(--shadow-hard-md)] animate-slide-up"
       >
         {/* Swipe drag handle for mobile */}
         <div
@@ -115,21 +148,21 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
           onTouchEnd={handleTouchEnd}
           className="pt-3 pb-1 cursor-grab active:cursor-grabbing sm:hidden flex justify-center"
         >
-          <div className="w-12 h-1.5 rounded-full bg-white/25" />
+          <div className="w-12 h-1 rounded-sm bg-[var(--border-strong)]" />
         </div>
 
         {/* Header */}
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between gap-3"
+          className="p-4 sm:p-5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-lime/10 border border-lime/30 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5 text-lime" />
+            <div className="w-9 h-9 rounded bg-[var(--accent-surface)] border border-accent flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-accent" strokeWidth={1.75} />
             </div>
             <div className="min-w-0">
-              <h2 id="ai-review-title" className="font-display text-lg sm:text-xl font-bold text-white truncate">
+              <h2 id="ai-review-title" className="font-display text-lg sm:text-xl font-bold uppercase text-forge-text truncate">
                 Разбор тренировок для ИИ
               </h2>
               <p className="text-xs text-muted truncate">
@@ -141,15 +174,82 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
-            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-muted hover:text-white transition shrink-0"
+            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-muted hover:text-forge-text shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Content body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Mode switcher */}
+          <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Режим ИИ-тренера">
+            {(
+              [
+                { id: 'ai', label: 'Промт ИИ' },
+                { id: 'weekly', label: 'Итог недели' },
+                ...(onApplyAiCoach ? [{ id: 'apply', label: 'Вставить ответ' }] : [])
+              ] as const
+            ).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === tab.id}
+                onClick={() => setViewMode(tab.id as 'ai' | 'weekly' | 'apply')}
+                className={cn(
+                  'min-h-[44px] px-2 py-2 rounded text-xs font-bold border transition-colors',
+                  viewMode === tab.id
+                    ? 'btn-accent'
+                    : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)] hover:text-forge-text'
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {viewMode === 'apply' && onApplyAiCoach ? (
+            <div className="space-y-3">
+              <p className="text-xs text-muted leading-relaxed">
+                Вставьте ответ ИИ-тренера целиком (включая блок <code className="font-mono text-forge-text">json</code> в конце). Комментарии и правки весов автоматически появятся в упражнениях вашей программы без потери истории.
+              </p>
+              <textarea
+                rows={8}
+                value={aiReplyInput}
+                onChange={e => {
+                  setAiReplyInput(e.target.value);
+                  if (applyStatus) setApplyStatus(null);
+                }}
+                placeholder={'Вставьте ответ ИИ или JSON-блок:\n[{"exerciseId":"bench-press","suggestedWeightKg":82.5,"comment":"Держи 2 повт. в запасе"}]'}
+                className="w-full font-mono text-xs leading-relaxed bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] focus:border-accent rounded p-3 text-forge-text placeholder:text-muted outline-none resize-none"
+              />
+              {applyStatus && (
+                <p
+                  role="status"
+                  className={cn(
+                    'p-3 rounded border text-xs font-semibold',
+                    applyStatus.ok
+                      ? 'bg-[var(--accent-surface)] border-accent text-accent'
+                      : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-text)]'
+                  )}
+                >
+                  {applyStatus.text}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={!aiReplyInput.trim()}
+                onClick={handleApplyReply}
+                className="w-full min-h-[48px] btn-accent font-bold text-sm disabled:opacity-40"
+              >
+                Применить правки и комментарии ИИ
+              </button>
+            </div>
+          ) : (
+            <>
           {/* Period selector */}
+          {viewMode === 'ai' && (
           <div className="space-y-1.5">
             <label className="text-xs font-bold uppercase tracking-wider text-muted">
               Период анализа
@@ -159,10 +259,10 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
                 type="button"
                 onClick={() => setPeriod('2w')}
                 className={cn(
-                  'min-h-[48px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center justify-center text-center',
+                  'min-h-[48px] px-3 py-2 rounded text-xs sm:text-sm font-bold border transition-colors flex items-center justify-center text-center',
                   period === '2w'
-                    ? 'bg-lime text-ink border-lime shadow-lg shadow-lime/10'
-                    : 'bg-white/[0.04] text-muted border-white/10 hover:bg-white/10'
+                    ? 'btn-accent'
+                    : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)] hover:text-forge-text'
                 )}
               >
                 2 недели
@@ -171,10 +271,10 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
                 type="button"
                 onClick={() => setPeriod('4w')}
                 className={cn(
-                  'min-h-[48px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center justify-center text-center',
+                  'min-h-[48px] px-3 py-2 rounded text-xs sm:text-sm font-bold border transition-colors flex items-center justify-center text-center',
                   period === '4w'
-                    ? 'bg-lime text-ink border-lime shadow-lg shadow-lime/10'
-                    : 'bg-white/[0.04] text-muted border-white/10 hover:bg-white/10'
+                    ? 'btn-accent'
+                    : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)] hover:text-forge-text'
                 )}
               >
                 4 недели
@@ -183,22 +283,23 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
                 type="button"
                 onClick={() => setPeriod('last8')}
                 className={cn(
-                  'min-h-[48px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center justify-center text-center',
+                  'min-h-[48px] px-3 py-2 rounded text-xs sm:text-sm font-bold border transition-colors flex items-center justify-center text-center',
                   period === 'last8'
-                    ? 'bg-lime text-ink border-lime shadow-lg shadow-lime/10'
-                    : 'bg-white/[0.04] text-muted border-white/10 hover:bg-white/10'
+                    ? 'btn-accent'
+                    : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)] hover:text-forge-text'
                 )}
               >
                 Последние 8
               </button>
             </div>
           </div>
+          )}
 
           {/* User note optional input */}
           <div className="space-y-1.5">
             <label htmlFor="ai-review-note" className="text-xs font-bold uppercase tracking-wider text-muted flex items-center justify-between">
               <span>О чём спросить, что беспокоит</span>
-              <span className="text-muted/60 font-normal lowercase">(необязательно)</span>
+              <span className="text-muted font-normal lowercase">(необязательно)</span>
             </label>
             <textarea
               id="ai-review-note"
@@ -206,7 +307,7 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
               value={userNote}
               onChange={e => setUserNote(e.target.value)}
               placeholder="Например: «Болит правое плечо при жиме лёжа», «Хочу добавить подтягивания», «Чувствую сильную усталость»..."
-              className="w-full bg-white/[0.03] border border-white/10 focus:border-lime/50 rounded-xl p-3 text-xs sm:text-sm text-white placeholder-muted/60 outline-none transition resize-none"
+              className="w-full bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] focus:border-accent rounded p-3 text-xs sm:text-sm text-forge-text placeholder:text-muted outline-none resize-none"
             />
           </div>
 
@@ -214,9 +315,9 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold uppercase tracking-wider text-muted">
-                Превью итогового текста для ИИ
+                {viewMode === 'weekly' ? 'Короткий отчёт за неделю' : 'Превью итогового текста для ИИ'}
               </span>
-              <span className={cn('font-mono font-medium', isNearLimit ? 'text-amber-400' : 'text-muted')}>
+              <span className={cn('font-mono font-medium tabular-nums', isNearLimit ? 'text-[var(--warning-text)]' : 'text-muted')}>
                 {charCount.toLocaleString('ru-RU')} / 12 000 символов
               </span>
             </div>
@@ -227,41 +328,43 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
                 readOnly
                 value={reportText}
                 rows={11}
-                className="w-full font-mono text-xs leading-relaxed bg-black/50 border border-white/10 rounded-xl p-3 text-zinc-300 outline-none select-all resize-none shadow-inner"
+                className="w-full font-mono text-xs leading-relaxed bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] rounded p-3 text-[var(--text-secondary)] outline-none select-all resize-none"
               />
             </div>
           </div>
 
-          {history.length < 2 && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20 text-xs text-amber-200 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+          {history.length < 2 && viewMode === 'ai' && (
+            <div className="p-3 rounded bg-[var(--warning-bg)] border border-[var(--warning-border)] text-xs text-[var(--warning-text)] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span>
                 В истории пока мало данных. Рекомендуется накопить хотя бы 2–3 тренировки для более точного анализа прогресса.
               </span>
             </div>
           )}
+            </>
+          )}
         </div>
 
         {/* Action Footer */}
-        <div className="p-4 sm:p-5 border-t border-white/10 bg-black/20 flex flex-wrap sm:flex-nowrap items-center gap-3">
+        <div className="p-4 sm:p-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-wrap sm:flex-nowrap items-center gap-3">
           <button
             type="button"
             onClick={handleCopy}
             className={cn(
-              'min-h-[48px] flex-1 px-4 py-3 rounded-xl font-bold text-sm transition flex items-center justify-center gap-2 shadow-lg',
+              'min-h-[48px] flex-1 px-4 py-3 font-bold text-sm flex items-center justify-center gap-2',
               copied
-                ? 'bg-emerald-500 text-black border border-emerald-400'
-                : 'bg-lime hover:bg-lime/90 active:scale-[0.98] text-ink shadow-lime/10'
+                ? 'rounded bg-[var(--accent-surface)] text-accent border-2 border-accent'
+                : 'btn-accent'
             )}
           >
             {copied ? (
               <>
-                <Check className="w-5 h-5" />
+                <Check className="w-5 h-5" strokeWidth={2} />
                 <span>Скопировано в буфер!</span>
               </>
             ) : (
               <>
-                <Copy className="w-5 h-5" />
+                <Copy className="w-5 h-5" strokeWidth={1.75} />
                 <span>Скопировать отчёт</span>
               </>
             )}
@@ -271,9 +374,9 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
             <button
               type="button"
               onClick={handleShare}
-              className="min-h-[48px] px-4 py-3 rounded-xl font-bold text-sm bg-white/[0.06] hover:bg-white/10 active:scale-[0.98] text-white border border-white/10 transition flex items-center justify-center gap-2"
+              className="min-h-[48px] px-4 py-3 rounded font-bold text-sm bg-[var(--bg-surface-elevated)] text-forge-text border border-[var(--border-strong)] flex items-center justify-center gap-2"
             >
-              <Share2 className="w-5 h-5 text-muted" />
+              <Share2 className="w-5 h-5 text-muted" strokeWidth={1.75} />
               <span>Поделиться</span>
             </button>
           )}
@@ -281,7 +384,7 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[48px] px-4 py-3 rounded-xl font-bold text-sm bg-transparent hover:bg-white/5 text-muted hover:text-white transition"
+            className="min-h-[48px] px-4 py-3 rounded font-bold text-sm bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] text-muted hover:text-forge-text"
           >
             Закрыть
           </button>

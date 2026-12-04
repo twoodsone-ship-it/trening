@@ -15,6 +15,7 @@ import { WeeklyPlanCard } from './WeeklyPlanCard';
 import { CatalogExerciseItem } from '../data/exerciseCatalog';
 import { applyDeloadToTemplate } from '../utils/deload';
 import { linkAsSuperset } from '../utils/superset';
+import { cleanBadgeText } from '../utils/uiLabels';
 import { cn } from '../utils/cn';
 
 const ExerciseProgressionModal = lazy(() =>
@@ -140,20 +141,20 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto p-3 sm:p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] space-y-4 sm:space-y-6 text-white animate-fade-in">
+    <div className="max-w-2xl mx-auto p-3 sm:p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] space-y-4 sm:space-y-6 text-forge-text animate-fade-in">
       
       {/* Hero Welcome Card */}
-      <div className="surface-panel p-4 sm:p-6 border-lime/20 relative overflow-hidden">
+      <div className="surface-panel p-4 sm:p-6 border-2 border-[var(--border-strong)] relative overflow-hidden">
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-lime/10 border border-lime/30 rounded-full text-xs font-semibold text-lime mb-2.5">
-            <Zap className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Умная Прогрессия + Ротация</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-surface)] border border-accent rounded-[3px] text-xs font-semibold text-accent mb-2.5">
+            <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> <span className="truncate">Умная Прогрессия + Ротация</span>
           </div>
-          <p className="text-lime text-xs font-bold tracking-[0.28em] uppercase">IronForge</p>
-          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white mt-1">
+          <p className="text-accent text-xs font-bold tracking-[0.28em] uppercase">IronForge</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-forge-text mt-1">
             IronForge PWA
           </h1>
           <p className="text-muted text-xs sm:text-sm mt-1 max-w-md leading-relaxed">
-            Анимированная 3D-техника, ротация программ и мгновенная замена занятых тренажеров.
+            Техника упражнений, ротация программ и мгновенная замена занятых тренажеров.
           </p>
         </div>
       </div>
@@ -170,26 +171,26 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
         <button
           onClick={() => onChangeWeek('A')}
           className={cn(
-            'flex-1 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-98',
+            'flex-1 min-h-[44px] py-2 sm:py-2.5 px-2 sm:px-3 rounded text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5',
             currentWeek === 'A'
-              ? 'btn-lime'
-              : 'text-muted hover:bg-white/5 hover:text-white'
+              ? 'btn-accent'
+              : 'text-muted hover:text-forge-text'
           )}
         >
-          <Repeat className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <Repeat className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" strokeWidth={1.75} />
           <span className="truncate">Неделя 1 (А)</span>
         </button>
 
         <button
           onClick={() => onChangeWeek('B')}
           className={cn(
-            'flex-1 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition active:scale-98',
+            'flex-1 min-h-[44px] py-2 sm:py-2.5 px-2 sm:px-3 rounded text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5',
             currentWeek === 'B'
-              ? 'btn-lime'
-              : 'text-muted hover:bg-white/5 hover:text-white'
+              ? 'btn-accent'
+              : 'text-muted hover:text-forge-text'
           )}
         >
-          <Repeat className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <Repeat className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" strokeWidth={1.75} />
           <span className="truncate">Неделя 2 (Б)</span>
         </button>
       </div>
@@ -198,8 +199,8 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
       <div className="flex items-center justify-between pt-1">
         <div>
           <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-lime" />
-            <h2 className="font-bold text-lg text-white">
+            <Layers className="w-5 h-5 text-accent" strokeWidth={1.75} />
+            <h2 className="font-bold text-lg text-forge-text">
               Программы {currentWeek === 'A' ? 'Недели 1' : 'Недели 2'}
             </h2>
           </div>
@@ -210,9 +211,9 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
 
         <button
           onClick={() => setIsCreatingNew(true)}
-          className="text-xs font-semibold text-lime bg-lime/10 hover:bg-lime/15 border border-lime/30 px-3 py-1.5 rounded-xl flex items-center gap-1 transition"
+          className="min-h-[44px] text-xs font-semibold text-accent bg-[var(--accent-surface)] border border-accent px-3 py-1.5 rounded flex items-center gap-1"
         >
-          <Plus className="w-3.5 h-3.5" /> Добавить
+          <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> Добавить
         </button>
       </div>
 
@@ -221,17 +222,17 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
         {filteredTemplates.map(template => (
           <div
             key={template.id}
-            className="surface-panel p-4 sm:p-5 transition-all"
+            className="surface-panel p-4 sm:p-5"
           >
             {/* Template Header */}
             <div className="flex items-start justify-between gap-3 mb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-base sm:text-lg text-white">
+                  <h3 className="font-bold text-base sm:text-lg text-forge-text">
                     {template.name}
                   </h3>
                   {template.weekVariant && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/[0.06] text-muted border border-white/10 font-mono">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--bg-surface-inset)] text-muted border border-[var(--border-subtle)] font-mono">
                       Нед. {template.weekVariant}
                     </span>
                   )}
@@ -242,9 +243,9 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
               <div className="flex flex-col gap-1.5 shrink-0">
                 <button
                   onClick={() => setCheckinTemplate(template)}
-                  className="px-4 py-2 btn-lime active:scale-95 text-xs sm:text-sm rounded-xl flex items-center gap-1.5 transition min-h-[44px]"
+                  className="px-4 py-2 btn-accent text-xs sm:text-sm flex items-center gap-1.5 min-h-[44px]"
                 >
-                  <Play className="w-4 h-4 fill-current" /> Начать
+                  <Play className="w-4 h-4 fill-current" strokeWidth={1.75} /> Начать
                 </button>
                 <button
                   type="button"
@@ -254,7 +255,7 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                       onUpdateTemplate(applyDeloadToTemplate(template, 0.1));
                     }
                   }}
-                  className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide rounded-xl border border-amber-500/40 text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 transition"
+                  className="min-h-[44px] px-3 py-1.5 text-xs font-bold uppercase tracking-wide rounded border border-[var(--warning-border)] text-[var(--warning-text)] bg-[var(--warning-bg)]"
                 >
                   Делоад −10%
                 </button>
@@ -262,7 +263,7 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
             </div>
 
             {/* Exercises mini preview list */}
-            <div className="space-y-2 mt-4 pt-3 border-t border-white/10">
+            <div className="space-y-2 mt-4 pt-3 border-t border-[var(--border-subtle)]">
               {template.exercises.map((exercise, exIdx) => {
                 const recommendation = evaluateDoubleProgression(
                   exercise.targetSets,
@@ -279,22 +280,22 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                   <div key={exercise.id} className="space-y-1">
                   <div
                     className={cn(
-                      'flex items-center justify-between gap-2 p-2.5 bg-white/[0.03] hover:bg-white/[0.06] border rounded-2xl transition',
+                      'flex items-center justify-between gap-2 p-2.5 bg-[var(--bg-surface-inset)] border rounded transition-colors',
                       exercise.supersetGroupId
-                        ? 'border-sky-400/40'
-                        : 'border-white/10'
+                        ? 'border-accent'
+                        : 'border-[var(--border-subtle)]'
                     )}
                   >
                     <div 
                       onClick={() => setSelectedExercise({ exercise, templateId: template.id })}
                       className="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1"
                     >
-                      <div className="w-2 h-2 rounded-full bg-lime shrink-0" />
+                      <div className="w-2 h-2 rounded-[2px] bg-accent shrink-0" />
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-xs sm:text-sm text-white hover:text-lime transition truncate">
+                        <div className="font-semibold text-xs sm:text-sm text-forge-text hover:text-accent transition truncate">
                           {exercise.name}
                         </div>
-                        <div className="text-xs text-muted font-mono truncate">
+                        <div className="text-xs text-muted font-mono tabular-nums truncate">
                           {exercise.targetSets}×{exercise.minReps}-{exercise.maxReps} повт. • {exercise.currentWeight} кг
                         </div>
                       </div>
@@ -305,29 +306,29 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                       <button
                         onClick={() => setViewingTechniqueEx({ exercise, templateId: template.id })}
                         title="Посмотреть анимацию техники"
-                        className="p-1.5 text-muted hover:text-lime bg-white/[0.04] rounded-lg border border-white/10 hover:scale-105 active:scale-95 transition"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-muted hover:text-accent bg-[var(--bg-surface)] rounded border border-[var(--border-subtle)]"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
 
                       {/* Swap Alternative Trigger */}
                       <button
                         onClick={() => setSwappingEx({ exercise, templateId: template.id })}
                         title="Заменить (тренажер занят)"
-                        className="p-1.5 text-muted hover:text-sky-400 bg-white/[0.04] rounded-lg border border-white/10 hover:scale-105 active:scale-95 transition"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-muted hover:text-accent bg-[var(--bg-surface)] rounded border border-[var(--border-subtle)]"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" />
+                        <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
 
                       <span className={cn(
-                        'text-xs font-mono font-bold px-2 py-0.5 rounded-full border whitespace-nowrap',
+                        'text-xs font-mono font-bold px-2 py-0.5 rounded-[3px] border whitespace-nowrap',
                         recommendation.badgeColor === 'emerald'
-                          ? 'bg-lime/10 text-lime border-lime/30'
+                          ? 'bg-[var(--accent-surface)] text-accent border-accent'
                           : recommendation.badgeColor === 'amber'
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                          : 'bg-white/[0.06] text-muted border-white/10'
+                          ? 'bg-[var(--warning-bg)] text-[var(--warning-text)] border-[var(--warning-border)]'
+                          : 'bg-[var(--bg-surface)] text-muted border-[var(--border-subtle)]'
                       )}>
-                        {recommendation.badgeText}
+                        {cleanBadgeText(recommendation.badgeText)}
                       </span>
                     </div>
                   </div>
@@ -352,13 +353,13 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                         }
                       }}
                       className={cn(
-                        'w-full text-xs font-semibold py-1 rounded-lg transition',
+                        'w-full min-h-[44px] text-xs font-semibold py-1 rounded border',
                         linked
-                          ? 'text-sky-400 bg-sky-500/10'
-                          : 'text-muted hover:text-sky-400'
+                          ? 'text-accent bg-[var(--accent-surface)] border-accent'
+                          : 'text-muted border-transparent hover:text-accent'
                       )}
                     >
-                      {linked ? '↔ Суперсет' : '＋ Связать суперсет'}
+                      {linked ? 'Развязать суперсет' : 'Связать суперсет'}
                     </button>
                   )}
                   </div>
@@ -418,9 +419,9 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
 
       {/* Modal: Create Program */}
       {isCreatingNew && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-md surface-panel p-6 border-lime/20 text-white">
-            <h3 className="font-bold text-lg mb-4">Создать новую программу</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forge-base/90">
+          <div className="w-full max-w-md surface-panel p-6 border-2 border-[var(--border-strong)] text-forge-text shadow-[var(--shadow-hard-md)]">
+            <h3 className="font-display font-bold uppercase text-lg mb-4">Создать новую программу</h3>
             <form onSubmit={handleCreateProgram} className="space-y-4">
               <div>
                 <label className="block text-xs uppercase tracking-wider text-muted font-semibold mb-1">
@@ -432,7 +433,7 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                   placeholder="Например: Спина + Бицепс (Вариант Б)"
                   value={newProgramName}
                   onChange={e => setNewProgramName(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-muted focus:outline-none focus:border-lime/50"
+                  className="w-full min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded px-4 py-2.5 text-base text-forge-text placeholder:text-muted focus:outline-none focus:border-accent"
                 />
               </div>
 
@@ -444,7 +445,7 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                   placeholder="Краткое описание акцентов..."
                   value={newProgramDesc}
                   onChange={e => setNewProgramDesc(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-muted focus:outline-none focus:border-lime/50"
+                  className="w-full bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded px-4 py-2.5 text-base text-forge-text placeholder:text-muted focus:outline-none focus:border-accent"
                   rows={3}
                 />
               </div>
@@ -453,13 +454,13 @@ export const WorkoutTemplateList: React.FC<WorkoutTemplateListProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCreatingNew(false)}
-                  className="flex-1 py-2.5 bg-white/[0.06] hover:bg-white/10 text-muted text-sm font-semibold rounded-xl border border-white/10 transition"
+                  className="flex-1 min-h-[48px] py-2.5 bg-[var(--bg-surface-elevated)] text-muted text-sm font-semibold rounded border border-[var(--border-subtle)]"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 btn-lime rounded-xl transition"
+                  className="flex-1 min-h-[48px] py-2.5 btn-accent"
                 >
                   Создать
                 </button>

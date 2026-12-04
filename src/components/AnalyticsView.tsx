@@ -5,22 +5,28 @@ import {
   Calendar, 
   ChevronDown, 
   ChevronUp,
-  Sparkles
+  Sparkles,
+  BarChart3
 } from 'lucide-react';
 import { CompletedWorkout, WorkoutTemplate } from '../types';
 import { calculate1RM } from '../services/progressionEngine';
 import { calculateStreak, workoutsThisWeek } from '../utils/streak';
+import { computeWeeklyMuscleVolume } from '../utils/muscleBalance';
 import { storageService } from '../services/storageService';
 import { pluralize } from '../utils/pluralize';
 import { WorkoutTrendChart } from './WorkoutTrendChart';
 import { WorkoutEditModal } from './WorkoutEditModal';
 import { AiReviewModal } from './AiReviewModal';
+import type { AiCoachApplyResult } from '../utils/aiCoachSync';
+import { DayTypeBadge } from './DayTypeBadge';
+import { cleanBadgeText } from '../utils/uiLabels';
 import { cn } from '../utils/cn';
 
 interface AnalyticsViewProps {
   history: CompletedWorkout[];
   templates: WorkoutTemplate[];
   onDataReload?: () => void;
+  onApplyAiCoach?: (rawReplyText: string) => AiCoachApplyResult | null;
   initialExpandedWorkoutId?: string | null;
   initialEditingWorkout?: CompletedWorkout | null;
 }
@@ -36,6 +42,7 @@ interface DeleteUndoState {
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   history,
   onDataReload,
+  onApplyAiCoach,
   initialExpandedWorkoutId = null,
   initialEditingWorkout = null
 }) => {
@@ -166,22 +173,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   return (
     <div
       className={cn(
-        'max-w-2xl md:max-w-[720px] mx-auto p-3 sm:p-4 pb-36 sm:pb-40 space-y-4 sm:space-y-6 text-white animate-fade-in',
+        'max-w-2xl md:max-w-[720px] mx-auto p-3 sm:p-4 pb-36 sm:pb-40 space-y-4 sm:space-y-6 text-forge-text animate-fade-in',
         (editingWorkout || undoState || storageError) && 'relative z-50'
       )}
     >
       {/* Dismissible Error Banner */}
       {storageError && (
-        <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded-2xl border border-rose-400/40 bg-zinc-950 p-4 shadow-xl">
+        <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded border-2 border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 shadow-[var(--shadow-hard-md)]">
           <button
             type="button"
             onClick={() => setStorageError(null)}
             aria-label="Закрыть ошибку"
-            className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded-lg text-xl text-rose-200"
+            className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded text-xl text-[var(--danger-text)]"
           >
             ×
           </button>
-          <p className="pr-11 text-sm font-semibold text-rose-300">{storageError}</p>
+          <p className="pr-11 text-sm font-semibold text-[var(--danger-text)]">{storageError}</p>
         </div>
       )}
 
@@ -189,14 +196,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {undoState && (
         <div
           role="status"
-          className="fixed bottom-20 sm:bottom-6 inset-x-4 max-w-md mx-auto z-50 flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-zinc-900 border border-white/20 shadow-2xl animate-fade-in"
+          className="fixed bottom-20 sm:bottom-6 inset-x-4 max-w-md mx-auto z-50 flex items-center justify-between gap-3 p-3.5 rounded bg-[var(--bg-surface-elevated)] border-2 border-[var(--border-strong)] shadow-[var(--shadow-hard-md)] animate-fade-in"
         >
-          <span className="text-sm font-semibold text-white">Тренировка удалена</span>
+          <span className="text-sm font-semibold text-forge-text">Тренировка удалена</span>
           {canUndo && (
             <button
               type="button"
               onClick={handleUndoDelete}
-              className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-lime/15 hover:bg-lime/25 text-lime border border-lime/30 text-xs font-bold transition"
+              className="min-h-[44px] min-w-[44px] px-4 rounded bg-[var(--accent-surface)] text-accent border border-accent text-xs font-bold"
             >
               Отменить
             </button>
@@ -206,17 +213,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* Top Title */}
       <div>
-        <p className="text-lime text-xs font-bold tracking-[0.28em] uppercase">IronForge</p>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-white mt-2">Прогресс и рекорды</h1>
+        <p className="text-accent text-xs font-bold tracking-[0.28em] uppercase">IronForge</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase text-forge-text mt-2">Прогресс и рекорды</h1>
         <p className="text-xs text-muted mt-1">
           Статистика прогресса, тоннаж и расчетные 1RM максимумы
         </p>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-orange-500/15 text-orange-300 border border-orange-400/30">
-              <Flame className="w-3.5 h-3.5" /> Streak {streak} дн.
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-[var(--accent-border)] tabular-nums">
+              <Flame className="w-3.5 h-3.5" strokeWidth={1.75} /> Streak {streak} дн.
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-lime/10 text-lime border border-lime/30">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-[3px] bg-[var(--bg-surface)] text-forge-text border border-[var(--border-strong)] tabular-nums">
               Эта неделя: {weekCount}
             </span>
           </div>
@@ -227,13 +234,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             title={history.length < 2 ? 'Нужно хотя бы 2 тренировки' : 'Собрать отчёт и готовый промт для ИИ'}
             onClick={() => setIsAiReviewOpen(true)}
             className={cn(
-              'min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 shrink-0',
+              'min-h-[44px] px-3.5 py-2 rounded text-xs font-bold border transition-colors flex items-center gap-2 shrink-0',
               history.length < 2
-                ? 'opacity-40 cursor-not-allowed bg-white/5 border-white/10 text-muted'
-                : 'bg-lime/15 hover:bg-lime/25 text-lime border-lime/30 hover:border-lime/50 shadow-sm active:scale-95'
+                ? 'opacity-40 cursor-not-allowed bg-[var(--bg-surface)] border-[var(--border-subtle)] text-muted'
+                : 'bg-[var(--accent-surface)] text-accent border-accent hover:bg-accent hover:text-accent-ink'
             )}
           >
-            <Sparkles className="w-4 h-4 text-lime" />
+            <Sparkles className="w-4 h-4" strokeWidth={1.75} />
             <span>Разбор для ИИ</span>
           </button>
         </div>
@@ -245,10 +252,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <h2 className="font-bold text-sm">Обзор нагрузки</h2>
             <p className="text-xs text-muted">Силовой объём, занятия и кардио</p>
           </div>
-          <div className="flex gap-1 rounded-xl bg-white/[0.04] border border-white/10 p-1">
+          <div className="flex gap-1 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
             {([4, 8, 12] as const).map(weeks => (
               <button key={weeks} type="button" onClick={() => setPeriodWeeks(weeks)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${periodWeeks === weeks ? 'bg-lime text-ink' : 'text-muted'}`}>
+                className={`min-h-[44px] px-2.5 py-1.5 rounded-[3px] text-xs font-bold font-mono tabular-nums ${periodWeeks === weeks ? 'btn-accent' : 'text-muted'}`}>
                 {weeks} нед.
               </button>
             ))}
@@ -260,68 +267,108 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <div className="surface-panel p-2.5 sm:p-4 flex flex-col justify-between min-w-0">
-          <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-muted truncate">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted truncate">
             Тренировки
           </span>
           <div className="mt-1.5 flex items-baseline gap-1">
-            <span className="text-xl sm:text-3xl font-mono font-black text-lime">
+            <span className="text-2xl sm:text-3xl font-mono font-black text-accent tabular-nums">
               {totalWorkouts}
             </span>
-            <span className="text-xs sm:text-xs text-muted truncate">сессий</span>
+            <span className="text-xs text-muted truncate">сессий</span>
           </div>
         </div>
 
         <div className="surface-panel p-2.5 sm:p-4 flex flex-col justify-between min-w-0">
-          <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-muted truncate">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted truncate">
             Тоннаж
           </span>
           <div className="mt-1.5 flex items-baseline gap-1">
-            <span className="text-xl sm:text-3xl font-mono font-black text-sky-400">
+            <span className="text-2xl sm:text-3xl font-mono font-black text-forge-text tabular-nums">
               {totalVolumeTons}
             </span>
-            <span className="text-xs sm:text-xs text-muted truncate">тонн</span>
+            <span className="text-xs text-muted truncate">тонн</span>
           </div>
         </div>
 
         <div className="surface-panel p-2.5 sm:p-4 flex flex-col justify-between min-w-0">
-          <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-muted truncate">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted truncate">
             Подходы
           </span>
           <div className="mt-1.5 flex items-baseline gap-1">
-            <span className="text-xl sm:text-3xl font-mono font-black text-white">
+            <span className="text-2xl sm:text-3xl font-mono font-black text-forge-text tabular-nums">
               {totalSets}
             </span>
-            <span className="text-xs sm:text-xs text-muted truncate">сетов</span>
+            <span className="text-xs text-muted truncate">сетов</span>
           </div>
         </div>
       </div>
 
+      {/* Weekly Muscle Volume */}
+      {history.length > 0 && (
+        <div className="surface-panel p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-accent" strokeWidth={1.75} />
+              <h2 className="font-bold text-base text-forge-text">Объём по мышцам за неделю</h2>
+            </div>
+            <span className="text-xs text-muted">рабочие сеты</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
+            {computeWeeklyMuscleVolume(history).map(item => {
+              const pct = Math.min(100, Math.round((item.sets / item.maxTarget) * 100));
+              const barClass =
+                item.status === 'optimal'
+                  ? 'bg-accent'
+                  : item.status === 'high'
+                    ? 'bg-[var(--warning-text)]'
+                    : 'bg-[var(--border-strong)]';
+              return (
+                <div key={item.category} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-forge-text">{item.label}</span>
+                    <span className="font-mono text-muted tabular-nums">
+                      <strong className={item.status === 'optimal' ? 'text-accent' : item.status === 'high' ? 'text-[var(--warning-text)]' : 'text-forge-text'}>
+                        {item.sets}
+                      </strong>
+                      /{item.minTarget}–{item.maxTarget}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-sm bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] overflow-hidden">
+                    <div className={cn('h-full transition-all', barClass)} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* PR Showcase */}
       <div className="surface-panel p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-4">
-          <Trophy className="w-5 h-5 text-amber-400" />
-          <h2 className="font-bold text-base text-white">Лучшие результаты за период</h2>
+          <Trophy className="w-5 h-5 text-accent" strokeWidth={1.75} />
+          <h2 className="font-bold text-base text-forge-text">Лучшие результаты за период</h2>
         </div>
 
         {prList.length === 0 ? <p className="text-sm text-muted">После первой силовой тренировки здесь появятся результаты.</p> : <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {prList.slice(0, 6).map((pr) => (
             <div 
               key={pr.exerciseName}
-              className="bg-white/[0.03] border border-white/10 p-3.5 rounded-2xl flex items-center justify-between"
+              className="bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] p-3.5 rounded flex items-center justify-between"
             >
               <div>
                 <span className="text-xs text-muted uppercase tracking-wider block font-bold">
                   {pr.category}
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[140px] block mt-0.5">
+                <span className="text-xs sm:text-sm font-bold text-forge-text truncate max-w-[140px] block mt-0.5">
                   {pr.exerciseName}
                 </span>
-                <span className="text-xs text-muted font-mono">
+                <span className="text-xs text-muted font-mono tabular-nums">
                   {pr.date}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-base sm:text-lg font-mono font-black text-amber-400">
+                <span className="text-lg font-mono font-black text-accent tabular-nums">
                   {pr.max1RM} <span className="text-xs text-muted">кг</span>
                 </span>
                 <span className="text-xs text-muted block font-mono">
@@ -336,8 +383,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* Workout History Log Feed */}
       <div className="space-y-3">
         <div className="flex items-center gap-2">
-          <Calendar className="w-5 h-5 text-lime" />
-          <h2 className="font-bold text-base text-white">История тренировок</h2>
+          <Calendar className="w-5 h-5 text-accent" strokeWidth={1.75} />
+          <h2 className="font-bold text-base text-forge-text">История тренировок</h2>
         </div>
 
         {periodHistory.length === 0 ? (
@@ -358,13 +405,21 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   type="button"
                   onClick={() => setExpandedWorkoutId(isExpanded ? null : workout.id)}
                   aria-expanded={isExpanded}
-                  className="w-full text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime rounded-lg min-h-[44px]"
+                  className="w-full text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px]"
                 >
                   <div>
-                    <h3 className="font-bold text-sm sm:text-base text-white">
-                      {workout.templateName}
-                    </h3>
-                    <div className="flex items-center gap-2 text-xs text-muted font-mono mt-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-sm sm:text-base text-forge-text">
+                        {workout.templateName}
+                      </h3>
+                      {workout.workoutMode === 'calibration' && (
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--calibration-bg)] text-[var(--calibration-text)] border border-[var(--calibration-border)] shrink-0">
+                          Калибровка
+                        </span>
+                      )}
+                      {workout.dayType && <DayTypeBadge dayType={workout.dayType} />}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-muted font-mono mt-0.5 tabular-nums">
                       <span>{new Date(workout.endTime).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       <span>•</span>
                       <span>{workout.durationMinutes} мин</span>
@@ -373,37 +428,37 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <span className="font-mono font-bold text-xs sm:text-sm text-lime block">
+                      <span className="font-mono font-bold text-xs sm:text-sm text-accent block tabular-nums">
                         {workout.totalVolumeKg} кг
                       </span>
-                      <span className="text-xs text-muted">
+                      <span className="text-xs text-muted tabular-nums">
                         {workout.totalSets} {pluralize(workout.totalSets, ['сет', 'сета', 'сетов'])}
                       </span>
                     </div>
                     {isExpanded ? (
-                      <ChevronUp className="w-5 h-5 text-muted" />
+                      <ChevronUp className="w-5 h-5 text-muted" strokeWidth={1.75} />
                     ) : (
-                      <ChevronDown className="w-5 h-5 text-muted" />
+                      <ChevronDown className="w-5 h-5 text-muted" strokeWidth={1.75} />
                     )}
                   </div>
                 </button>
 
                 {/* Expanded set breakdown & actions */}
                 {isExpanded && (
-                  <div className="mt-4 pt-3 border-t border-white/10 space-y-3">
+                  <div className="mt-4 pt-3 border-t border-[var(--border-subtle)] space-y-3">
                     {workout.exercises.map(ex => (
-                      <div key={ex.exerciseId} className="bg-white/[0.03] p-3 rounded-2xl border border-white/10 text-xs">
-                        <div className="flex justify-between items-center mb-1.5">
-                          <span className="font-semibold text-white">{ex.name}</span>
-                          <span className="text-xs text-lime font-mono font-bold">
-                            {ex.progression.badgeText}
+                      <div key={ex.exerciseId} className="bg-[var(--bg-surface-inset)] p-3 rounded border border-[var(--border-subtle)] text-xs">
+                        <div className="flex justify-between items-center mb-1.5 gap-2">
+                          <span className="font-semibold text-forge-text truncate">{ex.name}</span>
+                          <span className="text-xs text-accent font-mono font-bold shrink-0">
+                            {cleanBadgeText(ex.progression.badgeText)}
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {ex.sets.map(s => (
                             <span 
                               key={s.setNumber}
-                              className="px-2 py-0.5 bg-white/[0.04] border border-white/10 rounded font-mono text-xs text-white/80"
+                              className="px-2 py-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[2px] font-mono text-xs text-forge-text tabular-nums"
                             >
                               {ex.trackingMode === 'duration'
                                 ? `${Math.floor((s.durationSeconds || 0) / 60)}:${String((s.durationSeconds || 0) % 60).padStart(2, '0')}`
@@ -419,38 +474,38 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                     {/* Workout Actions (Edit / Delete) */}
                     {confirmDeleteId === workout.id ? (
-                      <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 space-y-2 mt-3">
-                        <p className="text-xs text-rose-200">Удалить эту тренировку из истории?</p>
+                      <div className="p-3 rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] space-y-2 mt-3">
+                        <p className="text-xs text-[var(--danger-text)]">Удалить эту тренировку из истории?</p>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => handleDeleteWorkout(workout.id)}
-                            className="flex-1 min-h-[44px] rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                            className="flex-1 min-h-[44px] rounded bg-[var(--danger-border)] text-forge-text font-bold text-xs"
                           >
                             Да, удалить
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="flex-1 min-h-[44px] rounded-lg bg-white/10 text-white font-bold text-xs"
+                            className="flex-1 min-h-[44px] rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] text-forge-text font-bold text-xs"
                           >
                             Отмена
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10 mt-3">
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)] mt-3">
                         <button
                           type="button"
                           onClick={() => setEditingWorkout(workout)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-white text-xs font-bold border border-white/10 transition"
+                          className="min-h-[44px] px-3.5 py-2 rounded bg-[var(--bg-surface-elevated)] text-forge-text text-xs font-bold border border-[var(--border-strong)]"
                         >
                           Редактировать
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(workout.id)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold border border-rose-500/30 transition"
+                          className="min-h-[44px] px-3.5 py-2 rounded bg-[var(--danger-bg)] text-[var(--danger-text)] text-xs font-bold border border-[var(--danger-border)]"
                         >
                           Удалить
                         </button>
@@ -469,7 +524,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           <button
             type="button"
             onClick={() => setVisibleCount(c => c + 30)}
-            className="w-full min-h-[44px] py-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-bold text-muted hover:text-white transition"
+            className="w-full min-h-[44px] py-3 rounded bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs font-bold text-muted hover:text-forge-text"
           >
             Показать ещё ({periodHistory.length - visibleCount})
           </button>
@@ -492,6 +547,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           isOpen={isAiReviewOpen}
           history={history}
           settings={storageService.getSettings()}
+          onApplyAiCoach={onApplyAiCoach}
           onClose={() => setIsAiReviewOpen(false)}
         />
       )}

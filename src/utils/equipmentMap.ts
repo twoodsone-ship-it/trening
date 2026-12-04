@@ -44,8 +44,15 @@ const FALLBACKS: Record<string, string[]> = {
   'hack-squat': ['goblet-squat', 'bulgarian-split-squat'],
   't-bar-row': ['db-row', 'chest-supported-db-row'],
   'close-grip-bench-press': ['bench-dips', 'push-ups'],
+  'barbell-overhead-press': ['seated-db-press', 'arnold-press'],
+  'front-squat': ['goblet-squat', 'bulgarian-split-squat'],
+  'hammer-seated-row': ['db-row', 'chest-supported-db-row'],
+  'pull-ups-assisted': ['pull-ups', 'db-row'],
+  'pallof-press': ['plank', 'side-plank', 'dead-bug'],
   'stationary-bike': ['jump-rope', 'burpees', 'mountain-climbers'],
-  'rowing-machine': ['jump-rope', 'burpees', 'mountain-climbers']
+  'rowing-machine': ['jump-rope', 'burpees', 'mountain-climbers'],
+  'treadmill-incline': ['jump-rope', 'burpees', 'mountain-climbers'],
+  'elliptical': ['jump-rope', 'burpees', 'mountain-climbers']
 };
 
 export function isEquipmentAllowed(equipment: EquipmentType | undefined, profile: GymProfile): boolean {

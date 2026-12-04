@@ -57,6 +57,13 @@ export const App: React.FC = () => {
     applyProgram,
     saveProgramEdits,
     startWorkout,
+    startCalibrationWorkout,
+    applyQuickCalibration,
+    setDeloadOverride,
+    applyAiCoachText,
+    importSharedProgram,
+    confirmPermanentSwap,
+    dismissPermanentSwap,
     finishWorkout,
     finishError,
     dismissFinishError,
@@ -86,6 +93,7 @@ export const App: React.FC = () => {
       <Suspense fallback={<div className="min-h-screen bg-app-atmosphere" />}>
         <WorkoutSummaryView
           workout={pendingSummary}
+          history={history}
           previousVolumeKg={previousVolumeForTemplate(pendingSummary.templateId, pendingSummary.id)}
           onDone={dismissSummary}
         />
@@ -94,12 +102,12 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-app-atmosphere text-white flex flex-col font-sans selection:bg-lime selection:text-ink">
+    <div className="min-h-screen min-h-[100dvh] bg-forge-base text-forge-text flex flex-col font-sans selection:bg-accent selection:text-accent-ink">
       {needRefresh && !activeWorkout && (
         <div className="px-4 pt-3 max-w-lg mx-auto w-full">
-          <div className="rounded-xl border border-lime/30 bg-ink-2 p-3 flex items-center justify-between gap-3 text-sm">
+          <div className="rounded border-2 border-accent bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-3 text-sm">
             <span>Доступно обновление приложения</span>
-            <button type="button" onClick={() => updateServiceWorker(true)} className="shrink-0 min-h-[44px] px-3 rounded-lg btn-lime text-xs font-bold">Обновить</button>
+            <button type="button" onClick={() => updateServiceWorker(true)} className="shrink-0 min-h-[44px] px-3 btn-accent text-xs font-bold">Обновить</button>
             <button type="button" onClick={() => setNeedRefresh(false)} className="min-h-[44px] px-2 text-muted text-xs">Позже</button>
           </div>
         </div>
@@ -109,15 +117,17 @@ export const App: React.FC = () => {
       <div className="flex-1">
         {isViewActiveWorkout && activeWorkout ? (
           <>
-          {finishError && <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded-2xl border border-rose-400/40 bg-ink p-4 shadow-xl">
-            <button type="button" onClick={dismissFinishError} aria-label="Закрыть ошибку" className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded-lg text-xl text-rose-200">×</button>
-            <p className="pr-11 text-sm font-semibold text-rose-300">Не удалось сохранить тренировку. Она останется открытой и сохранённой на этом устройстве.</p>
-            <button type="button" onClick={() => { const blob = new Blob([storageService.exportBackupJson()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }} className="mt-3 min-h-[48px] rounded-xl bg-white/10 px-4 text-sm font-bold">Скачать резервную копию JSON</button>
+          {finishError && <div role="alert" className="fixed z-[70] inset-x-3 top-3 mx-auto max-w-lg rounded border-2 border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 shadow-[var(--shadow-hard-md)]">
+            <button type="button" onClick={dismissFinishError} aria-label="Закрыть ошибку" className="absolute right-2 top-2 min-h-[44px] min-w-[44px] rounded text-xl text-[var(--danger-text)]">×</button>
+            <p className="pr-11 text-sm font-semibold text-[var(--danger-text)]">Не удалось сохранить тренировку. Она останется открытой и сохранённой на этом устройстве.</p>
+            <button type="button" onClick={() => { const blob = new Blob([storageService.exportBackupJson()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `ironforge_backup_${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }} className="mt-3 min-h-[48px] rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 text-sm font-bold text-forge-text">Скачать резервную копию JSON</button>
           </div>}
           <ActiveWorkoutView
             workoutName={activeWorkout.templateName}
             templateId={activeWorkout.templateId}
             readiness={activeWorkout.readiness}
+            dayType={activeWorkout.dayType}
+            workoutMode={activeWorkout.workoutMode}
             cycleWeek={activeWorkout.cycleWeek}
             cyclePhase={activeWorkout.cyclePhase}
             startTime={activeWorkout.startTime}
@@ -143,13 +153,19 @@ export const App: React.FC = () => {
                 onApplyProgram={applyProgram}
                 onSaveProgram={saveProgramEdits}
                 onStartWorkout={startWorkout}
+                onStartCalibration={startCalibrationWorkout}
+                onApplyQuickCalibration={applyQuickCalibration}
+                onSetDeloadOverride={setDeloadOverride}
+                onApplyAiCoach={applyAiCoachText}
+                onConfirmPermanentSwap={confirmPermanentSwap}
+                onDismissPermanentSwap={dismissPermanentSwap}
                 onSetupVisibilityChange={setProgramSetupOpen}
               />
             )}
 
             {activeTab === 'analytics' && (
               <Suspense fallback={<div className="p-8 text-center text-muted text-sm">Загрузка…</div>}>
-                <AnalyticsView history={history} templates={templates} onDataReload={loadData} />
+                <AnalyticsView history={history} templates={templates} onDataReload={loadData} onApplyAiCoach={applyAiCoachText} />
               </Suspense>
             )}
 
@@ -186,6 +202,7 @@ export const App: React.FC = () => {
           history={history}
           onUpdateSettings={updateSettings}
           onDataReload={loadData}
+          onImportProgram={importSharedProgram}
         />
       </Suspense>
     </div>

@@ -16,6 +16,8 @@ export interface CatalogExerciseItem {
   trackingMode?: 'reps' | 'duration' | 'distance';
   defaultDurationSeconds?: number;
   cardioIntensity?: 'easy' | 'moderate' | 'intervals';
+  isCounterweight?: boolean;
+  unilateral?: boolean;
   alternatives: string[]; // Guaranteed to exist in EXERCISE_CATALOG
   technique: ExerciseTechniqueGuide;
 }
@@ -155,6 +157,23 @@ export const EXERCISE_GIF_MAP: Record<string, string> = {
   'hanging-knee-raise': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/03lzqwk.gif',
   'russian-twist': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/WU9BLIs.gif',
   'cable-side-bend': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/wPypxFY.gif',
+  // НОВЫЕ УПРАЖНЕНИЯ (16)
+  'hip-abduction-machine': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/qg2PGl6.gif',
+  'hip-adduction-machine': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/my33uHU.gif',
+  'cable-glute-kickback': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/zhMwOwE.gif',
+  'step-ups': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/IZVHb27.gif',
+  'front-squat': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/DhMl549.gif',
+  'pull-ups-assisted': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/lBDjFxJ.gif',
+  'hammer-seated-row': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/fUBheHs.gif',
+  'barbell-shrugs': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/UDlhcO8.gif',
+  'db-shrugs': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/DsgkuIt.gif',
+  'barbell-overhead-press': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/wdRZISl.gif',
+  'cable-rear-delt-fly': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/myfUsKf.gif',
+  'pallof-press': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/aVs3BR3.gif',
+  'side-plank': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/VBAWRPG.gif',
+  'dead-bug': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/9Ap7miY.gif',
+  'treadmill-incline': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/RJgzwny.gif',
+  'elliptical': 'https://raw.githubusercontent.com/bootstrapping-lab/exercisedb-api/main/media/H1PESYI.gif',
 };
 
 export const EXERCISE_CATALOG: Record<string, CatalogExerciseItem> = {
@@ -2298,12 +2317,399 @@ export const EXERCISE_CATALOG: Record<string, CatalogExerciseItem> = {
       breathing: 'Выдох на протяжке.',
       mistakes: ['Тяга руками раньше ног', 'Округление поясницы']
     }
+  },
+  'hip-abduction-machine': {
+    id: 'hip-abduction-machine',
+    name: 'Отведение бедра сидя в тренажёре',
+    category: 'Legs',
+    equipment: 'machine',
+    animationType: 'legs',
+    defaultSets: 3,
+    minReps: 12,
+    maxReps: 20,
+    weightStep: 5,
+    defaultWeight: 35,
+    restSeconds: 60,
+    alternatives: ['hip-thrust', 'cable-glute-kickback', 'walking-lunges'],
+    technique: {
+      primaryMuscles: 'Средняя и малая ягодичные мышцы',
+      setup: 'Сядьте плотно к спинке, валики у внешней стороны коленей.',
+      execution: 'Плавно разведите бёдра в стороны с паузой 1 с в пике и медленным возвратом.',
+      breathing: 'Выдох на разведении, вдох на сведении.',
+      mistakes: ['Рывки корпусом вперёд', 'Бросание веса в конце амплитуды']
+    }
+  },
+  'hip-adduction-machine': {
+    id: 'hip-adduction-machine',
+    name: 'Сведение бёдер сидя в тренажёре',
+    category: 'Legs',
+    equipment: 'machine',
+    animationType: 'legs',
+    defaultSets: 3,
+    minReps: 12,
+    maxReps: 20,
+    weightStep: 5,
+    defaultWeight: 30,
+    restSeconds: 60,
+    alternatives: ['goblet-squat', 'leg-press', 'bulgarian-split-squat'],
+    technique: {
+      primaryMuscles: 'Приводящие мышцы бедра',
+      setup: 'Сядьте в тренажёр, валики у внутренней поверхности колена.',
+      execution: 'Сведите бёдра до лёгкого касания, контролируйте возврат.',
+      breathing: 'Выдох на сведении, вдох при разведении.',
+      mistakes: ['Слишком резкое растяжение на старте', 'Отрыв таза от сиденья']
+    }
+  },
+  'cable-glute-kickback': {
+    id: 'cable-glute-kickback',
+    name: 'Отведение ноги назад на нижнем блоке',
+    category: 'Legs',
+    equipment: 'cable',
+    animationType: 'legs',
+    defaultSets: 3,
+    minReps: 12,
+    maxReps: 15,
+    weightStep: 4.5,
+    defaultWeight: 13.5,
+    restSeconds: 60,
+    unilateral: true,
+    alternatives: ['hip-thrust', 'hip-abduction-machine', 'hyperextension'],
+    technique: {
+      primaryMuscles: 'Большая ягодичная мышца',
+      setup: 'Закрепите манжету на щиколотке, встаньте лицом к блоку, слегка наклоните корпус.',
+      execution: 'Отводите прямую или чуть согнутую ногу назад, не прогибая поясницу.',
+      breathing: 'Выдох при отведении назад, вдох на возврате.',
+      mistakes: ['Прогиб в пояснице вместо работы тазом', 'Инерционный мах']
+    }
+  },
+  'step-ups': {
+    id: 'step-ups',
+    name: 'Зашагивания на тумбу с гантелями',
+    category: 'Legs',
+    equipment: 'dumbbell',
+    animationType: 'legs',
+    defaultSets: 3,
+    minReps: 10,
+    maxReps: 12,
+    weightStep: 2,
+    defaultWeight: 10,
+    restSeconds: 75,
+    unilateral: true,
+    alternatives: ['bulgarian-split-squat', 'walking-lunges', 'goblet-squat'],
+    technique: {
+      primaryMuscles: 'Ягодицы, квадрицепсы',
+      setup: 'Поставьте одну стопу полностью на устойчивую платформу высотой чуть ниже колена.',
+      execution: 'Поднимитесь за счёт рабочей ноги на опоре, не отталкиваясь задней, плавно опуститесь.',
+      breathing: 'Вдох перед шагом, выдох при подъёме.',
+      mistakes: ['Толчок задней ногой от пола', 'Завал колена внутрь']
+    }
+  },
+  'front-squat': {
+    id: 'front-squat',
+    name: 'Фронтальные приседания со штангой',
+    category: 'Legs',
+    equipment: 'barbell',
+    animationType: 'squat',
+    defaultSets: 4,
+    minReps: 6,
+    maxReps: 10,
+    weightStep: 5,
+    defaultWeight: 50,
+    restSeconds: 120,
+    alternatives: ['barbell-squat', 'goblet-squat', 'hack-squat'],
+    technique: {
+      primaryMuscles: 'Квадрицепсы, верх спины, кор',
+      setup: 'Положите гриф на передние дельты, локти высоко вперёд, корпус максимально вертикально.',
+      execution: 'Опуститесь в глубокий контролируемый присед, удерживая локти поднятыми.',
+      breathing: 'Глубокий вдох и фиксация кора перед спуском, выдох на подъёме.',
+      mistakes: ['Опускание локтей вниз', 'Клевок грудью вперёд']
+    }
+  },
+  'pull-ups-assisted': {
+    id: 'pull-ups-assisted',
+    name: 'Подтягивания в гравитроне (с противовесом)',
+    category: 'Back',
+    equipment: 'machine',
+    animationType: 'pull',
+    defaultSets: 3,
+    minReps: 8,
+    maxReps: 12,
+    weightStep: 5,
+    defaultWeight: 30,
+    restSeconds: 90,
+    isCounterweight: true,
+    alternatives: ['lat-pulldown', 'pull-ups', 'neutral-grip-pulldown'],
+    technique: {
+      primaryMuscles: 'Широчайшие мышцы спины, бицепс',
+      setup: 'Выставьте противовес, встаньте коленями на платформу, хват чуть шире плеч.',
+      execution: 'Опустите лопатки вниз и подтяните грудь к перекладине без раскачки.',
+      breathing: 'Выдох на подъёме, вдох при плавном опускании.',
+      mistakes: ['Подъём плеч к ушам', 'Неполная амплитуда внизу']
+    }
+  },
+  'hammer-seated-row': {
+    id: 'hammer-seated-row',
+    name: 'Горизонтальная тяга в Хаммере с упором в грудь',
+    category: 'Back',
+    equipment: 'machine',
+    animationType: 'row',
+    defaultSets: 3,
+    minReps: 8,
+    maxReps: 12,
+    weightStep: 5,
+    defaultWeight: 45,
+    restSeconds: 90,
+    alternatives: ['seated-cable-row', 'chest-supported-db-row', 't-bar-row'],
+    technique: {
+      primaryMuscles: 'Средняя часть спины, широчайшие, ромбовидные',
+      setup: 'Отрегулируйте сиденье так, чтобы верх подушки не давил на ключицы, прижмите грудь к опоре.',
+      execution: 'Тяните рукояти к поясу, сводя лопатки и не отрывая грудь от валика.',
+      breathing: 'Выдох на тяге, вдох на возврате.',
+      mistakes: ['Отрыв груди от упора (читинг поясницей)', 'Подъём плеч вверх']
+    }
+  },
+  'barbell-shrugs': {
+    id: 'barbell-shrugs',
+    name: 'Шраги со штангой стоя',
+    category: 'Back',
+    equipment: 'barbell',
+    animationType: 'row',
+    defaultSets: 3,
+    minReps: 10,
+    maxReps: 15,
+    weightStep: 5,
+    defaultWeight: 70,
+    restSeconds: 75,
+    alternatives: ['db-shrugs', 'upright-row-barbell', 'face-pulls'],
+    technique: {
+      primaryMuscles: 'Верхние пучки трапециевидных мышц',
+      setup: 'Возьмите штангу прямым хватом на ширине плеч, руки прямые, корпус стабилен.',
+      execution: 'Поднимите плечи строго вверх с паузой 1 с и плавно опустите до растяжения.',
+      breathing: 'Выдох на подъёме плеч, вдох при опускании.',
+      mistakes: ['Круговые вращения плечами', 'Сгибание рук в локтях']
+    }
+  },
+  'db-shrugs': {
+    id: 'db-shrugs',
+    name: 'Шраги с гантелями стоя',
+    category: 'Back',
+    equipment: 'dumbbell',
+    animationType: 'row',
+    defaultSets: 3,
+    minReps: 12,
+    maxReps: 15,
+    weightStep: 2,
+    defaultWeight: 24,
+    restSeconds: 60,
+    unilateral: true,
+    alternatives: ['barbell-shrugs', 'incline-rear-delt-fly', 'face-pulls'],
+    technique: {
+      primaryMuscles: 'Верхние пучки трапециевидных мышц',
+      setup: 'Гантели по бокам корпуса, нейтральный хват, взгляд прямо перед собой.',
+      execution: 'Потяните плечи вверх к ушам без наклона головы вперёд.',
+      breathing: 'Выдох вверх, вдох вниз.',
+      mistakes: ['Наклон шеи вперёд', 'Быстрые подбросы корпуса']
+    }
+  },
+  'barbell-overhead-press': {
+    id: 'barbell-overhead-press',
+    name: 'Жим разборной штанги стоя со стойки',
+    category: 'Shoulders',
+    equipment: 'barbell',
+    animationType: 'press',
+    defaultSets: 4,
+    minReps: 6,
+    maxReps: 10,
+    weightStep: 2.5,
+    defaultWeight: 35,
+    restSeconds: 120,
+    alternatives: ['overhead-press', 'seated-db-press', 'smith-shoulder-press'],
+    technique: {
+      primaryMuscles: 'Передние и средние дельты, трицепс, кор',
+      setup: 'Снимите штангу со стойки на уровне ключиц, напрягите ягодицы и пресс.',
+      execution: 'Выжмите штангу строго вверх над серединой стопы, выводя голову чуть вперёд после прохождения лба.',
+      breathing: 'Вдох внизу и фиксация кора, выдох в верхней точке.',
+      mistakes: ['Сильный прогиб в пояснице', 'Толчок ногами (швунг)']
+    }
+  },
+  'cable-rear-delt-fly': {
+    id: 'cable-rear-delt-fly',
+    name: 'Обратные махи на кроссовере на заднюю дельту',
+    category: 'Shoulders',
+    equipment: 'cable',
+    animationType: 'raise',
+    defaultSets: 3,
+    minReps: 12,
+    maxReps: 15,
+    weightStep: 4.5,
+    defaultWeight: 9,
+    restSeconds: 60,
+    alternatives: ['rear-delt-fly-machine', 'face-pulls', 'incline-rear-delt-fly'],
+    technique: {
+      primaryMuscles: 'Задние дельты',
+      setup: 'Возьмите перекрёстно тросы верхних блоков без рукоятей или с петлями на уровне плеч.',
+      execution: 'Разводите прямые руки назад-в стороны в плоскости плеч, не сводя чрезмерно лопатки.',
+      breathing: 'Выдох на разведении, вдох на сведении.',
+      mistakes: ['Завышение веса и работа спиной', 'Сгибание локтей в тягу']
+    }
+  },
+  'pallof-press': {
+    id: 'pallof-press',
+    name: 'Паллоф-пресс на блоке (антиротация)',
+    category: 'Core',
+    equipment: 'cable',
+    animationType: 'core',
+    defaultSets: 3,
+    minReps: 10,
+    maxReps: 15,
+    weightStep: 4.5,
+    defaultWeight: 9,
+    restSeconds: 45,
+    unilateral: true,
+    alternatives: ['cable-woodchopper', 'plank', 'side-plank'],
+    technique: {
+      primaryMuscles: 'Глубокие мышцы кора, косые мышцы живота',
+      setup: 'Встаньте боком к блоку на уровне груди, держите рукоять двумя руками у центра груди.',
+      execution: 'Выжмите рукоять вперёд и удерживайте 1–2 с, не давая тросу развернуть корпус к блоку.',
+      breathing: 'Спокойный выдох при выжимании рук вперёд.',
+      mistakes: ['Скручивание корпуса в сторону блока', 'Слишком большой вес']
+    }
+  },
+  'side-plank': {
+    id: 'side-plank',
+    name: 'Боковая планка на предплечье',
+    category: 'Core',
+    equipment: 'bodyweight',
+    animationType: 'core',
+    defaultSets: 3,
+    minReps: 0,
+    maxReps: 0,
+    weightStep: 0,
+    defaultWeight: 0,
+    restSeconds: 45,
+    trackingMode: 'duration',
+    defaultDurationSeconds: 35,
+    unilateral: true,
+    alternatives: ['plank', 'pallof-press', 'dead-bug'],
+    technique: {
+      primaryMuscles: 'Косые мышцы живота, квадратная мышца поясницы',
+      setup: 'Упор на локоть строго под плечом, корпус и ноги в одной прямой линии.',
+      execution: 'Удерживайте таз на весу без провисания и завала вперёд.',
+      breathing: 'Равномерное дыхание без задержки.',
+      mistakes: ['Провисание таза к полу', 'Завал плеча вперёд']
+    }
+  },
+  'dead-bug': {
+    id: 'dead-bug',
+    name: 'Мёртвый жук (Dead Bug)',
+    category: 'Core',
+    equipment: 'bodyweight',
+    animationType: 'core',
+    defaultSets: 3,
+    minReps: 10,
+    maxReps: 16,
+    weightStep: 0,
+    defaultWeight: 0,
+    restSeconds: 45,
+    alternatives: ['plank', 'side-plank', 'hanging-knee-raise'],
+    technique: {
+      primaryMuscles: 'Поперечная и прямая мышцы живота, стабилизаторы поясницы',
+      setup: 'Лёжа на спине, прижмите поясницу к полу, руки вверх, колени согнуты под 90°.',
+      execution: 'Поочерёдно опускайте противоположные руку и ногу, сохраняя поясницу плотно прижатой.',
+      breathing: 'Длинный выдох на опускании конечности, вдох при возврате.',
+      mistakes: ['Прогиб и отрыв поясницы от коврика', 'Слишком быстрый темп']
+    }
+  },
+  'treadmill-incline': {
+    id: 'treadmill-incline',
+    name: 'Беговая дорожка (ходьба в горку / интервалы)',
+    category: 'Cardio',
+    equipment: 'machine',
+    animationType: 'cardio',
+    defaultSets: 1,
+    minReps: 0,
+    maxReps: 0,
+    weightStep: 0,
+    defaultWeight: 0,
+    restSeconds: 45,
+    trackingMode: 'duration',
+    defaultDurationSeconds: 900,
+    cardioIntensity: 'easy',
+    alternatives: ['elliptical', 'stationary-bike', 'rowing-machine'],
+    technique: {
+      primaryMuscles: 'Сердечно-сосудистая система, ягодицы, икры',
+      setup: 'Выставьте уклон 5–10% и комфортную скорость 4.5–6 км/ч.',
+      execution: 'Идите ровно 10–20 минут, не наваливаясь руками на поручни.',
+      breathing: 'Ровное ритмичное дыхание.',
+      mistakes: ['Опора весом тела на поручни', 'Слишком высокий темп на заминке']
+    }
+  },
+  'elliptical': {
+    id: 'elliptical',
+    name: 'Эллиптический тренажёр',
+    category: 'Cardio',
+    equipment: 'machine',
+    animationType: 'cardio',
+    defaultSets: 1,
+    minReps: 0,
+    maxReps: 0,
+    weightStep: 0,
+    defaultWeight: 0,
+    restSeconds: 45,
+    trackingMode: 'duration',
+    defaultDurationSeconds: 720,
+    cardioIntensity: 'moderate',
+    alternatives: ['treadmill-incline', 'stationary-bike', 'rowing-machine'],
+    technique: {
+      primaryMuscles: 'Сердечно-сосудистая система, ноги, плечевой пояс',
+      setup: 'Встаньте на педали, возьмитесь за подвижные поручни, спина прямая.',
+      execution: 'Двигайтесь плавно 10–15 минут без ударов в коленях.',
+      breathing: 'Ровное дыхание в разговорном темпе.',
+      mistakes: ['Сутулость и перенос опоры на носки', 'Слишком высокое сопротивление']
+    }
   }
 };
 
-// Automatically attach verified 3D animated GIF URLs to all catalog exercises
+const COUNTERWEIGHT_EXERCISE_IDS = new Set([
+  'chest-dips-machine',
+  'pull-ups-assisted'
+]);
+
+const UNILATERAL_EXERCISE_IDS = new Set([
+  'db-bench-press',
+  'incline-db-press',
+  'incline-db-fly',
+  'db-row',
+  'single-arm-cable-row',
+  'db-rdl',
+  'bulgarian-split-squat',
+  'walking-lunges',
+  'step-ups',
+  'cable-glute-kickback',
+  'seated-db-press',
+  'lateral-raises',
+  'cable-lateral-raise',
+  'incline-rear-delt-fly',
+  'cable-front-raise',
+  'arnold-press',
+  'db-incline-curls',
+  'hammer-curls',
+  'concentration-curl',
+  'cable-side-bend',
+  'db-shrugs',
+  'pallof-press',
+  'side-plank'
+]);
+
+// Automatically attach verified 3D animated GIF URLs and biomechanic metadata
 for (const [id, item] of Object.entries(EXERCISE_CATALOG)) {
   if (EXERCISE_GIF_MAP[id]) {
     item.gifUrl = EXERCISE_GIF_MAP[id];
+  }
+  if (COUNTERWEIGHT_EXERCISE_IDS.has(id)) {
+    item.isCounterweight = true;
+  }
+  if (UNILATERAL_EXERCISE_IDS.has(id)) {
+    item.unilateral = true;
   }
 }

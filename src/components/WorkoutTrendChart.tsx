@@ -39,7 +39,7 @@ export const WorkoutTrendChart: React.FC<WorkoutTrendChartProps> = ({ history, w
   return (
     <div className="surface-panel p-4 space-y-3">
       <div>
-        <p className="font-bold text-white">Тренд объёма</p>
+        <p className="font-bold text-forge-text">Тренд объёма</p>
         <p className="text-xs text-muted mt-0.5">Тоннаж по неделям · кардио показано отдельно ниже</p>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-28" role="img" aria-label={`Тренировочный объём за ${weeks} недель`}>
@@ -49,17 +49,17 @@ export const WorkoutTrendChart: React.FC<WorkoutTrendChartProps> = ({ history, w
           const y = 78 - barHeight;
           return (
             <g key={index}>
-              <rect x={x} y={y} width={barWidth} height={barHeight} rx="5" fill={bucket.volume ? '#c8f542' : 'rgba(255,255,255,0.1)'} />
-              <text x={x + barWidth / 2} y="96" fill="#9aa3b2" fontSize="11" textAnchor="middle">{bucket.label}</text>
-              <text x={x + barWidth / 2} y="109" fill="#d4d4d8" fontSize="12" textAnchor="middle">{bucket.workouts} тр.</text>
+              <rect x={x} y={y} width={barWidth} height={barHeight} rx="2" fill={bucket.volume ? '#FF5A1F' : '#2B2A24'} />
+              <text x={x + barWidth / 2} y="96" fill="#948F84" fontSize="11" textAnchor="middle">{bucket.label}</text>
+              <text x={x + barWidth / 2} y="109" fill="#C8C3B8" fontSize="12" textAnchor="middle">{bucket.workouts} тр.</text>
             </g>
           );
         })}
-        <line x1="0" y1="79" x2={width} y2="79" stroke="rgba(255,255,255,0.12)" />
+        <line x1="0" y1="79" x2={width} y2="79" stroke="#2B2A24" />
       </svg>
-      <div className="flex items-center justify-between text-xs border-t border-white/10 pt-2">
+      <div className="flex items-center justify-between text-xs border-t border-[var(--border-subtle)] pt-2">
         <span className="text-muted">Кардио за период</span>
-        <span className="font-mono font-bold text-sky-300">{Math.round(buckets.reduce((sum, b) => sum + b.cardioMinutes, 0))} мин</span>
+        <span className="font-mono font-bold text-forge-text tabular-nums">{Math.round(buckets.reduce((sum, b) => sum + b.cardioMinutes, 0))} мин</span>
       </div>
     </div>
   );

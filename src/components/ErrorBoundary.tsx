@@ -72,9 +72,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen min-h-[100dvh] bg-app-atmosphere text-white flex flex-col items-center justify-center p-4">
-          <div className="max-w-md w-full surface-panel p-6 space-y-4 text-center">
-            <h1 className="font-display text-2xl font-bold text-white">
+        <div className="min-h-screen min-h-[100dvh] bg-forge-base text-forge-text flex flex-col items-center justify-center p-4">
+          <div className="max-w-md w-full surface-panel p-6 space-y-4 text-center border-2 border-[var(--border-strong)]">
+            <h1 className="font-display text-2xl font-bold uppercase text-forge-text">
               Что-то пошло не так
             </h1>
             <p className="text-sm text-muted">
@@ -85,7 +85,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="w-full min-h-[48px] rounded-xl btn-lime text-ink font-bold text-sm px-4"
+                className="w-full min-h-[48px] btn-accent font-bold text-sm px-4"
               >
                 Перезагрузить
               </button>
@@ -93,7 +93,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <button
                 type="button"
                 onClick={this.handleDownloadBackup}
-                className="w-full min-h-[48px] rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm px-4 border border-white/10"
+                className="w-full min-h-[48px] rounded bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] text-forge-text font-bold text-sm px-4 border border-[var(--border-subtle)]"
               >
                 Скачать резервную копию
               </button>
@@ -102,27 +102,27 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 <button
                   type="button"
                   onClick={() => this.setState({ confirmReset: true })}
-                  className="w-full min-h-[48px] rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-bold text-sm px-4 border border-rose-500/30"
+                  className="w-full min-h-[48px] rounded bg-[var(--danger-bg)] text-[var(--danger-text)] font-bold text-sm px-4 border border-[var(--danger-border)]"
                 >
                   Сбросить данные
                 </button>
               ) : (
-                <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 space-y-2">
-                  <p className="text-xs text-rose-200">
+                <div className="p-3 rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] space-y-2">
+                  <p className="text-xs text-[var(--danger-text)]">
                     Вы уверены? Это действие удалит все данные тренировок на этом устройстве.
                   </p>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={this.handleResetConfirm}
-                      className="flex-1 min-h-[44px] rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                      className="flex-1 min-h-[44px] rounded bg-[var(--danger-border)] text-forge-text font-bold text-xs"
                     >
                       Подтвердить сброс
                     </button>
                     <button
                       type="button"
                       onClick={() => this.setState({ confirmReset: false })}
-                      className="flex-1 min-h-[44px] rounded-lg bg-white/10 text-white font-bold text-xs"
+                      className="flex-1 min-h-[44px] rounded bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] text-forge-text font-bold text-xs"
                     >
                       Отмена
                     </button>

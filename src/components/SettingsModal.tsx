@@ -12,13 +12,17 @@ import {
   Mic,
   Focus,
   HeartPulse,
-  Settings
+  Settings,
+  SlidersHorizontal
 } from 'lucide-react';
 import { AppSettings, CompletedWorkout } from '../types';
 import { storageService, getLocalStorageUsage, LOCALSTORAGE_BUDGET_BYTES } from '../services/storageService';
 import { downloadCsv, workoutsToCsv } from '../utils/healthExport';
 import { cn } from '../utils/cn';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { normalizeHeavyLightConfig } from '../utils/heavyLight';
+import { exportProgramOnlyJson } from '../utils/aiCoachSync';
+import { HeavyLightConfigEditor } from './DayTypeBadge';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -27,6 +31,7 @@ interface SettingsModalProps {
   history?: CompletedWorkout[];
   onUpdateSettings: (newSettings: AppSettings) => void;
   onDataReload: () => void;
+  onImportProgram?: (jsonText: string) => boolean;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -35,9 +40,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   history = [],
   onUpdateSettings,
-  onDataReload
+  onDataReload,
+  onImportProgram
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const programFileRef = useRef<HTMLInputElement>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const storageUsage = isOpen && typeof localStorage !== 'undefined' ? getLocalStorageUsage(localStorage) : 0;
   const { containerRef, dialogProps } = useDialogA11y({
@@ -84,6 +91,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     reader.readAsText(file);
   };
 
+  const handleExportProgramOnly = () => {
+    const prog = settings.activeProgram || storageService.getActiveProgram();
+    const tpls = storageService.getTemplates();
+    if (!prog || !tpls.length) {
+      setImportStatus('Сначала выберите программу, чтобы экспортировать шаблон.');
+      return;
+    }
+    const json = exportProgramOnlyJson(tpls, prog);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ironforge_program_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setImportStatus('Шаблон программы экспортирован (без личной истории).');
+  };
+
+  const handleProgramFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onImportProgram) return;
+    const reader = new FileReader();
+    reader.onload = event => {
+      const content = event.target?.result as string;
+      if (content && onImportProgram(content)) {
+        setImportStatus('Программа импортирована (ваша история сохранена)!');
+        onDataReload();
+        setTimeout(() => setImportStatus(null), 3500);
+      } else {
+        setImportStatus('Неверный формат файла программы.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const handleUndoImport = () => {
     if (storageService.restoreEmergencySnapshot()) {
       setImportStatus('Предыдущее состояние успешно возвращено (Undo)!');
@@ -113,10 +157,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClick={onChange}
       className="min-h-[44px] min-w-[48px] inline-flex items-center justify-center p-0 bg-transparent border-0 shrink-0 cursor-pointer"
     >
-      <span className={cn('w-12 h-6 rounded-full transition relative block', checked ? 'bg-lime' : 'bg-white/15')}>
+      <span className={cn('w-12 h-6 rounded-full transition relative block', checked ? 'bg-accent' : 'bg-[var(--border-strong)]')}>
         <span
           className={cn(
-            'w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all block',
+            'w-5 h-5 rounded-full bg-forge-text absolute top-0.5 transition-all block',
             checked ? 'right-0.5' : 'left-0.5'
           )}
         />
@@ -125,40 +169,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in text-white">
-      <div ref={containerRef} {...dialogProps} className="w-full max-w-md surface-panel p-4 sm:p-6 border-lime/20 max-h-[min(92dvh,calc(100dvh-1.5rem))] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-forge-base/90 animate-fade-in text-forge-text">
+      <div ref={containerRef} {...dialogProps} className="w-full max-w-md surface-panel p-4 sm:p-6 border-2 border-[var(--border-strong)] shadow-[var(--shadow-hard-md)] max-h-[min(92dvh,calc(100dvh-1.5rem))] overflow-y-auto">
 
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-white/10">
+        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
-            <Settings className="w-5 h-5 text-lime" />
-            <h3 id="settings-dialog-title" className="font-bold text-base sm:text-lg text-white">Настройки IronForge</h3>
+            <Settings className="w-5 h-5 text-accent" strokeWidth={1.75} />
+            <h3 id="settings-dialog-title" className="font-display uppercase font-bold text-lg text-forge-text">Настройки IronForge</h3>
           </div>
           <button 
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-white rounded-xl hover:bg-white/5 active:scale-95 transition"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-forge-text rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
             aria-label="Закрыть"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.75} />
           </button>
         </div>
 
-        {history.length > 0 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 14 * 86400000) && <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-200">Пора сохранить резервную копию тренировок в JSON.</p>}
-        <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-muted">Данные приложения: {(storageUsage / 1048576).toFixed(1)} МБ из ~5 МБ{storageUsage / LOCALSTORAGE_BUDGET_BYTES > 0.6 && <p className="mt-1 text-amber-300">Места остаётся мало. Скачайте резервную копию.</p>}</div>
+        {history.length > 0 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 14 * 86400000) && <p className="mt-3 rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3 text-xs text-[var(--warning-text)]">Пора сохранить резервную копию тренировок в JSON.</p>}
+        <div className="mt-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-inset)] p-3 text-xs text-muted tabular-nums">Данные приложения: {(storageUsage / 1048576).toFixed(1)} МБ из ~5 МБ{storageUsage / LOCALSTORAGE_BUDGET_BYTES > 0.6 && <p className="mt-1 text-[var(--warning-text)]">Места остаётся мало. Скачайте резервную копию.</p>}</div>
 
         {/* Settings list */}
-        <div className="my-5 space-y-4">
+        <div className="my-5 space-y-3">
           
           {/* Sound Toggle */}
-          <div className="flex items-center justify-between bg-white/[0.03] p-3.5 rounded-2xl border border-white/10">
+          <div className="flex items-center justify-between bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)]">
             <div className="flex items-center gap-3">
               {settings.soundEnabled ? (
-                <Volume2 className="w-5 h-5 text-lime" />
+                <Volume2 className="w-5 h-5 text-accent" strokeWidth={1.75} />
               ) : (
-                <VolumeX className="w-5 h-5 text-muted" />
+                <VolumeX className="w-5 h-5 text-muted" strokeWidth={1.75} />
               )}
               <div>
-                <span className="font-semibold text-sm text-white block">Звуки таймера</span>
+                <span className="font-semibold text-sm text-forge-text block">Звуки таймера</span>
                 <span className="text-xs text-muted">Сигнал окончания отдыха</span>
               </div>
             </div>
@@ -170,11 +214,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Vibration Toggle */}
-          <div className="flex items-center justify-between bg-white/[0.03] p-3.5 rounded-2xl border border-white/10">
+          <div className="flex items-center justify-between bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)]">
             <div className="flex items-center gap-3">
-              <Smartphone className="w-5 h-5 text-lime" />
+              <Smartphone className="w-5 h-5 text-accent" strokeWidth={1.75} />
               <div>
-                <span className="font-semibold text-sm text-white block">Вибрация (Haptic)</span>
+                <span className="font-semibold text-sm text-forge-text block">Вибрация (Haptic)</span>
                 <span className="text-xs text-muted">После подхода и отдыха</span>
               </div>
             </div>
@@ -186,11 +230,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Voice countdown */}
-          <div className="flex items-center justify-between bg-white/[0.03] p-3.5 rounded-2xl border border-white/10">
+          <div className="flex items-center justify-between bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)]">
             <div className="flex items-center gap-3">
-              <Mic className="w-5 h-5 text-lime" />
+              <Mic className="w-5 h-5 text-accent" strokeWidth={1.75} />
               <div>
-                <span className="font-semibold text-sm text-white block">Голосовой отсчёт</span>
+                <span className="font-semibold text-sm text-forge-text block">Голосовой отсчёт</span>
                 <span className="text-xs text-muted">Последние секунды отдыха</span>
               </div>
             </div>
@@ -202,11 +246,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Audio Ducking Toggle */}
-          <div className="flex items-center justify-between bg-white/[0.03] p-3.5 rounded-2xl border border-white/10">
+          <div className="flex items-center justify-between bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)]">
             <div className="flex items-center gap-3">
-              <Volume1 className="w-5 h-5 text-lime" />
+              <Volume1 className="w-5 h-5 text-accent" strokeWidth={1.75} />
               <div>
-                <span className="font-semibold text-sm text-white block">Приглушать музыку при сигналах</span>
+                <span className="font-semibold text-sm text-forge-text block">Приглушать музыку при сигналах</span>
                 <span className="text-xs text-muted">Audio Session API (Safari 16.4+)</span>
               </div>
             </div>
@@ -218,11 +262,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Focus mode default */}
-          <div className="flex items-center justify-between bg-white/[0.03] p-3.5 rounded-2xl border border-white/10">
+          <div className="flex items-center justify-between bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)]">
             <div className="flex items-center gap-3">
-              <Focus className="w-5 h-5 text-lime" />
+              <Focus className="w-5 h-5 text-accent" strokeWidth={1.75} />
               <div>
-                <span className="font-semibold text-sm text-white block">Фокус-режим по умолчанию</span>
+                <span className="font-semibold text-sm text-forge-text block">Фокус-режим по умолчанию</span>
                 <span className="text-xs text-muted">Крупный текущий сет на весь экран</span>
               </div>
             </div>
@@ -233,11 +277,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
+          {/* Heavy/Light Alternation */}
+          <div className="bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)] space-y-2">
+            {settings.activeProgram && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <SlidersHorizontal className="w-5 h-5 text-accent shrink-0" strokeWidth={1.75} />
+                  <div className="min-w-0">
+                    <span className="font-semibold text-sm text-forge-text block">Чередовать тяжёлые/лёгкие дни</span>
+                    <span className="text-xs text-muted block">Авточередование в программе</span>
+                  </div>
+                </div>
+                {renderToggle(
+                  Boolean(settings.activeProgram.alternateHeavyLight),
+                  () =>
+                    onUpdateSettings({
+                      ...settings,
+                      activeProgram: {
+                        ...settings.activeProgram!,
+                        alternateHeavyLight: !settings.activeProgram!.alternateHeavyLight
+                      }
+                    }),
+                  'Чередовать тяжёлые/лёгкие дни'
+                )}
+              </div>
+            )}
+            <div className={cn('flex items-center justify-between gap-2', settings.activeProgram && 'border-t border-[var(--border-subtle)] pt-2')}>
+              <div className="min-w-0">
+                <span className="font-semibold text-sm text-forge-text block">Тяжёлая только для базы</span>
+                <span className="text-xs text-muted block">Изоляция 8–12 повт. (~72% e1RM) в тяжёлый день</span>
+              </div>
+              {renderToggle(
+                settings.heavyCompoundOnly ?? true,
+                () =>
+                  onUpdateSettings({
+                    ...settings,
+                    heavyCompoundOnly: !(settings.heavyCompoundOnly ?? true)
+                  }),
+                'Тяжёлая только для базы'
+              )}
+            </div>
+            <details className="border-t border-[var(--border-subtle)] pt-2 group">
+              <summary className="min-h-[44px] flex items-center justify-between cursor-pointer list-none text-xs font-bold text-accent">
+                <span>Параметры тяжёлых и лёгких дней</span>
+                <span className="text-muted group-open:hidden">Настроить</span>
+                <span className="text-muted hidden group-open:inline">Скрыть</span>
+              </summary>
+              <div className="pt-2">
+                <HeavyLightConfigEditor
+                  config={normalizeHeavyLightConfig(settings.heavyLightConfig)}
+                  onChange={heavyLightConfig => onUpdateSettings({ ...settings, heavyLightConfig })}
+                />
+              </div>
+            </details>
+          </div>
+
           {/* Barbell Weight default */}
-          <div className="bg-white/[0.03] p-3.5 rounded-2xl border border-white/10 space-y-2">
+          <div className="bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-sm text-white">Вес грифа по умолчанию</span>
-              <span className="font-mono text-xs text-lime font-bold">{settings.barbellWeightKg} кг</span>
+              <span className="font-semibold text-sm text-forge-text">Вес грифа по умолчанию</span>
+              <span className="font-mono text-xs text-accent font-bold tabular-nums">{settings.barbellWeightKg} кг</span>
             </div>
             <div className="flex gap-2">
               {[20, 15, 10].map(w => (
@@ -246,10 +345,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => onUpdateSettings({ ...settings, barbellWeightKg: w })}
                   type="button"
                   className={cn(
-                    'flex-1 min-h-[44px] flex items-center justify-center py-1.5 rounded-xl text-xs font-semibold transition',
+                    'flex-1 min-h-[44px] flex items-center justify-center py-1.5 rounded text-xs font-semibold font-mono tabular-nums border',
                     settings.barbellWeightKg === w
-                      ? 'btn-lime'
-                      : 'bg-white/[0.04] text-muted border border-white/10'
+                      ? 'btn-accent'
+                      : 'bg-[var(--bg-surface)] text-muted border-[var(--border-subtle)]'
                   )}
                 >
                   {w} кг
@@ -259,7 +358,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Health CSV + Backup */}
-          <div className="bg-white/[0.03] p-3.5 rounded-2xl border border-white/10 space-y-3">
+          <div className="bg-[var(--bg-surface-inset)] p-3.5 rounded border border-[var(--border-subtle)] space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-muted block">
               Экспорт и резервные копии
             </span>
@@ -270,22 +369,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   workoutsToCsv(history)
                 );
               }}
-              type="button" className="w-full min-h-[44px] py-2 px-3 bg-white/[0.04] hover:bg-white/[0.07] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 border border-white/10 transition"
+              type="button" className="w-full min-h-[44px] py-2 px-3 bg-[var(--bg-surface)] text-forge-text text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-[var(--border-strong)]"
             >
-              <HeartPulse className="w-4 h-4 text-rose-400" /> Скачать CSV тренировок
+              <HeartPulse className="w-4 h-4 text-accent" strokeWidth={1.75} /> Скачать CSV тренировок
             </button>
             <div className="flex gap-2">
               <button
-                onClick={handleExport}
-                className="flex-1 py-2 px-3 bg-white/[0.04] hover:bg-white/[0.07] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 border border-white/10 transition"
+                onClick={handleExportProgramOnly}
+                type="button"
+                className="flex-1 min-h-[44px] py-2 px-3 bg-[var(--bg-surface)] text-forge-text text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-[var(--border-strong)]"
               >
-                <Download className="w-4 h-4 text-lime" /> JSON
+                <Download className="w-4 h-4 text-accent" strokeWidth={1.75} /> План JSON
+              </button>
+              {onImportProgram && (
+                <>
+                  <button
+                    onClick={() => programFileRef.current?.click()}
+                    type="button"
+                    className="flex-1 min-h-[44px] py-2 px-3 bg-[var(--bg-surface)] text-forge-text text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-[var(--border-strong)]"
+                  >
+                    <Upload className="w-4 h-4 text-accent" strokeWidth={1.75} /> Загрузить план
+                  </button>
+                  <input
+                    ref={programFileRef}
+                    type="file"
+                    accept=".json"
+                    className="hidden"
+                    onChange={handleProgramFileChange}
+                  />
+                </>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleExport}
+                type="button"
+                className="flex-1 min-h-[44px] py-2 px-3 bg-[var(--bg-surface)] text-forge-text text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-[var(--border-strong)]"
+              >
+                <Download className="w-4 h-4 text-accent" strokeWidth={1.75} /> JSON
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="flex-1 py-2 px-3 bg-white/[0.04] hover:bg-white/[0.07] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 border border-white/10 transition"
+                type="button"
+                className="flex-1 min-h-[44px] py-2 px-3 bg-[var(--bg-surface)] text-forge-text text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-[var(--border-strong)]"
               >
-                <Upload className="w-4 h-4 text-sky-400" /> Импорт
+                <Upload className="w-4 h-4 text-accent" strokeWidth={1.75} /> Импорт
               </button>
               <input
                 ref={fileInputRef}
@@ -299,14 +427,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {storageService.hasEmergencySnapshot() && (
               <button
                 onClick={handleUndoImport}
-                type="button" className="w-full min-h-[44px] py-2 px-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition active:scale-98"
+                type="button" className="w-full min-h-[44px] py-2 px-3 bg-[var(--warning-bg)] text-[var(--warning-text)] border border-[var(--warning-border)] text-xs font-bold rounded flex items-center justify-center gap-1.5"
               >
-                <Undo2 className="w-4 h-4" /> Откатить последний импорт (Undo)
+                <Undo2 className="w-4 h-4" strokeWidth={1.75} /> Откатить последний импорт (Undo)
               </button>
             )}
 
             {importStatus && (
-              <p className="text-xs text-lime text-center font-medium bg-lime/10 p-2 rounded-lg border border-lime/20">
+              <p className="text-xs text-accent text-center font-medium bg-[var(--accent-surface)] p-2 rounded border border-accent">
                 {importStatus}
               </p>
             )}
@@ -315,9 +443,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Factory Reset */}
           <button
             onClick={handleReset}
-            type="button" className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-center gap-2 transition"
+            type="button" className="w-full min-h-[44px] py-2.5 text-xs font-semibold text-[var(--danger-text)] bg-[var(--danger-bg)] border border-[var(--danger-border)] rounded flex items-center justify-center gap-2"
           >
-            <RotateCcw className="w-4 h-4" /> Сбросить данные к заводским
+            <RotateCcw className="w-4 h-4" strokeWidth={1.75} /> Сбросить данные к заводским
           </button>
 
         </div>

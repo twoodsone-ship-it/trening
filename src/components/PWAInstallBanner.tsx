@@ -47,56 +47,56 @@ export const PWAInstallBanner: React.FC = () => {
 
   return (
     <>
-      <div className="bg-ink-2/95 border-b border-lime/25 px-4 py-2.5 text-xs text-white backdrop-blur">
+      <div className="bg-[var(--bg-surface)] border-b border-[var(--border-strong)] px-4 py-2.5 text-xs text-forge-text">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Smartphone className="w-4 h-4 text-lime shrink-0" />
+            <Smartphone className="w-4 h-4 text-accent shrink-0" strokeWidth={1.75} />
             <span className="text-muted"><span className="sm:hidden">Офлайн в зале</span><span className="hidden sm:inline">Установите IronForge как приложение для тренировок офлайн в зале</span></span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleInstallClick}
-              className="px-3 py-1.5 btn-lime rounded-xl text-xs min-h-[44px] transition"
+              className="px-3 py-1.5 btn-accent text-xs min-h-[44px]"
             >
               Установить
             </button>
             <button
               type="button"
               onClick={() => setDismissed(true)}
-              className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-white"
+              className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-muted hover:text-forge-text"
               aria-label="Закрыть"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
       </div>
 
       {showIOSInstructions && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-sm surface-panel p-5 border-lime/20 text-white animate-slide-up">
-            <h3 className="font-extrabold text-base mb-3 flex items-center gap-2">
-              <Smartphone className="w-5 h-5 text-lime" /> Установка на iOS Safari
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-forge-base/90 animate-fade-in">
+          <div className="w-full max-w-sm surface-panel p-5 border-2 border-[var(--border-strong)] shadow-[var(--shadow-hard-md)] text-forge-text animate-slide-up">
+            <h3 className="font-display uppercase font-extrabold text-base mb-3 flex items-center gap-2">
+              <Smartphone className="w-5 h-5 text-accent" strokeWidth={1.75} /> Установка на iOS Safari
             </h3>
             <ol className="space-y-3 text-sm text-muted">
               <li className="flex items-start gap-2">
-                <span className="font-bold text-lime font-mono">1.</span>
-                <span>Нажмите кнопку «Поделиться» <Share2 className="w-3.5 h-3.5 inline mx-1 text-sky-400" /> в нижней панели Safari.</span>
+                <span className="font-bold text-accent font-mono tabular-nums">1.</span>
+                <span>Нажмите кнопку «Поделиться» <Share2 className="w-3.5 h-3.5 inline mx-1 text-accent" strokeWidth={1.75} /> в нижней панели Safari.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="font-bold text-lime font-mono">2.</span>
-                <span>Прокрутите вниз и выберите «На экран «Домой»» <PlusSquare className="w-3.5 h-3.5 inline mx-1" />.</span>
+                <span className="font-bold text-accent font-mono tabular-nums">2.</span>
+                <span>Прокрутите вниз и выберите «На экран «Домой»» <PlusSquare className="w-3.5 h-3.5 inline mx-1" strokeWidth={1.75} />.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="font-bold text-lime font-mono">3.</span>
+                <span className="font-bold text-accent font-mono tabular-nums">3.</span>
                 <span>Нажмите «Добавить» в правом верхнем углу.</span>
               </li>
             </ol>
             <button
               type="button"
               onClick={() => setShowIOSInstructions(false)}
-              className="w-full mt-4 py-3 btn-lime text-sm rounded-2xl min-h-[48px] transition"
+              className="w-full mt-4 py-3 btn-accent text-sm min-h-[48px]"
             >
               Понятно
             </button>

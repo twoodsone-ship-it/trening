@@ -17,7 +17,7 @@ export const AI_REVIEW_PROMPT_TEMPLATE = `Ты тренер по силовым 
 5) нужна ли разгрузка;
 6) до трёх уточняющих вопросов ко мне.
 
-Используй только упражнения из отчёта или их прямые замены, веса предлагай кратными шагу снаряжения. Если данных мало, так и скажи. В конце, отдельным блоком кода json, выдай правки в виде массива {exerciseId, suggestedWeightKg, suggestedSets, suggestedRepRange, comment}.`;
+Используй только упражнения из отчёта или их прямые замены, веса предлагай кратными шагу снаряжения. Если данных мало, так и скажи. В конце, отдельным блоком кода json, выдай правки в виде объекта {"programNote":"краткий вывод","deloadAction":"auto|force|skip","exercises":[{"exerciseId":"id","suggestedWeightKg":80,"suggestedSets":4,"suggestedRepRange":"6-8","replaceWithExerciseId":"опционально","comment":"короткий совет клиенту"}]} (или массива таких объектов по упражнениям).`;
 
 export const EQUIPMENT_NOTES = `=== ОСОБЕННОСТИ СНАРЯЖЕНИЯ В ЗАЛЕ ===
 - Блочные тренажёры (cable): шаг веса 4.5 кг (плиты стека по 10 lbs). Допустимые веса кратны 4.5 кг (18, 22.5, 27, 31.5, 36 кг и т.д.).
@@ -111,8 +111,10 @@ interface StagnationInfo {
  * nor reps at that weight increased.
  */
 export function detectStagnation(history: CompletedWorkout[]): StagnationInfo[] {
-  // Sort history chronologically (oldest to newest)
-  const sorted = [...history].sort((a, b) => a.endTime - b.endTime);
+  // Sort history chronologically (oldest to newest), excluding submaximal calibration sessions
+  const sorted = [...history]
+    .filter(w => w.workoutMode !== 'calibration')
+    .sort((a, b) => a.endTime - b.endTime);
 
   // Group appearances by exerciseId
   const appearancesByExercise = new Map<string, {
@@ -296,8 +298,10 @@ function renderWorkoutsList(workouts: CompletedWorkout[], compressOlder: boolean
     const dateStr = formatIsoDate(w.endTime);
     const readinessStr = w.readiness ? READINESS_LABELS[w.readiness] || w.readiness : 'не указано';
     const duration = w.durationMinutes ? `${w.durationMinutes} мин` : 'длительность не указана';
+    const calStr = w.workoutMode === 'calibration' ? ' [Калибровка]' : '';
+    const dayTypeStr = w.dayType === 'heavy' ? ' [Тяжёлая]' : w.dayType === 'light' ? ' [Лёгкая]' : '';
 
-    lines.push(`--- Тренировка ${workoutIdx + 1}: ${dateStr} | ${w.templateName} ---`);
+    lines.push(`--- Тренировка ${workoutIdx + 1}: ${dateStr} | ${w.templateName}${calStr}${dayTypeStr} ---`);
     lines.push(`Длительность: ${duration} | Самочувствие: ${readinessStr} | Объём: ${Math.round(w.totalVolumeKg)} кг`);
 
     w.exercises.forEach((ex, exIdx) => {
@@ -307,10 +311,12 @@ function renderWorkoutsList(workouts: CompletedWorkout[], compressOlder: boolean
 
       const planStr = `план: ${ex.targetSets}×${ex.minReps}${ex.minReps !== ex.maxReps ? `–${ex.maxReps}` : ''}`;
       const warmupNote = warmups.length > 0 ? ` [разминка: ${warmups.length} ${pluralize(warmups.length, ['подход', 'подхода', 'подходов'])}]` : '';
+      const discomfortTag = ex.discomfort ? ` [ДИСКОМФОРТ${ex.discomfortNote ? `: ${ex.discomfortNote}` : ''}]` : '';
+      const swapTag = ex.swappedFromId ? ` [замена с ${ex.swappedFromId}]` : '';
 
       if (isCompressed) {
         if (working.length === 0) {
-          lines.push(`  ${exIdx + 1}. ${ex.name} (${ex.category}): нет рабочих подходов (${planStr})${warmupNote}`);
+          lines.push(`  ${exIdx + 1}. ${ex.name} (${ex.category}): нет рабочих подходов (${planStr})${warmupNote}${discomfortTag}${swapTag}`);
         } else {
           // Find best set by weight * reps
           let best = working[0];
@@ -320,17 +326,17 @@ function renderWorkoutsList(workouts: CompletedWorkout[], compressOlder: boolean
             }
           });
           const rpeStr = best.rpe != null ? ` @RPE${best.rpe}` : '';
-          lines.push(`  ${exIdx + 1}. ${ex.name} (${ex.category}): лучший ${best.weight}×${best.reps}${rpeStr} (всего ${working.length} раб. подх., ${planStr})${warmupNote}`);
+          lines.push(`  ${exIdx + 1}. ${ex.name} (${ex.category}): лучший ${best.weight}×${best.reps}${rpeStr} (всего ${working.length} раб. подх., ${planStr})${warmupNote}${discomfortTag}${swapTag}`);
         }
       } else {
         if (working.length === 0) {
-          lines.push(`  ${exIdx + 1}. ${ex.name} [id: ${ex.exerciseId}] (${muscleCategoryLabel(ex.category)}): нет завершённых рабочих подходов | ${planStr}${warmupNote}`);
+          lines.push(`  ${exIdx + 1}. ${ex.name} [id: ${ex.exerciseId}] (${muscleCategoryLabel(ex.category)}): нет завершённых рабочих подходов | ${planStr}${warmupNote}${discomfortTag}${swapTag}`);
         } else {
           const setsStr = working.map(s => {
             const rpeStr = s.rpe != null ? ` @RPE${s.rpe}` : '';
             return `${s.weight}×${s.reps}${rpeStr}`;
           }).join(', ');
-          lines.push(`  ${exIdx + 1}. ${ex.name} [id: ${ex.exerciseId}] (${muscleCategoryLabel(ex.category)}): ${setsStr} | ${planStr}${warmupNote}`);
+          lines.push(`  ${exIdx + 1}. ${ex.name} [id: ${ex.exerciseId}] (${muscleCategoryLabel(ex.category)}): ${setsStr} | ${planStr}${warmupNote}${discomfortTag}${swapTag}`);
         }
       }
     });
@@ -370,8 +376,9 @@ export function buildAiReviewReport(
   // Sort period workouts descending (newest first)
   periodWorkouts.sort((a, b) => b.endTime - a.endTime);
 
-  // Overall latest workout in history for cycle details
-  const latestWorkout = [...history].sort((a, b) => b.endTime - a.endTime)[0];
+  // Overall latest non-calibration workout in history for cycle details
+  const regularHistory = history.filter(w => w.workoutMode !== 'calibration');
+  const latestWorkout = [...(regularHistory.length ? regularHistory : history)].sort((a, b) => b.endTime - a.endTime)[0];
 
   // 1. Profile section
   const activeProg = settings.activeProgram;
@@ -444,4 +451,56 @@ export function buildAiReviewReport(
   }
 
   return report;
+}
+
+/**
+ * Compact weekly check-in report formatted for quick sharing with an AI coach or messenger.
+ */
+export function buildWeeklyCoachSummary(
+  history: CompletedWorkout[],
+  settings: AppSettings,
+  options: { userNote?: string; now?: number } = {}
+): string {
+  const now = options.now ?? Date.now();
+  const weekStart = getWeekSortKey(now);
+  const weekEnd = now;
+  const weekWorkouts = history
+    .filter(w => w.workoutMode !== 'calibration' && w.endTime >= weekStart && w.endTime <= weekEnd)
+    .sort((a, b) => a.endTime - b.endTime);
+
+  const planned = settings.activeProgram?.daysPerWeek || 0;
+  const totalVol = weekWorkouts.reduce((s, w) => s + Math.round(w.totalVolumeKg || 0), 0);
+  const highRpeHits: string[] = [];
+  const discomfortHits: string[] = [];
+  const swapHits: string[] = [];
+
+  for (const w of weekWorkouts) {
+    for (const ex of w.exercises) {
+      if (ex.discomfort) {
+        discomfortHits.push(`${ex.name}${ex.discomfortNote ? ` (${ex.discomfortNote})` : ''}`);
+      }
+      if (ex.swappedFromId && ex.swappedFromId !== ex.exerciseId) {
+        swapHits.push(`${ex.swappedFromId} → ${ex.name}`);
+      }
+      const heavySets = ex.sets.filter(s => !s.isWarmup && s.type !== 'warmup' && (s.rpe ?? 0) >= 9.5);
+      if (heavySets.length > 0) {
+        highRpeHits.push(`${ex.name} (@RPE ${Math.max(...heavySets.map(s => s.rpe || 0))})`);
+      }
+    }
+  }
+
+  const lines: string[] = [
+    `Итоги недели (${getWeekRangeLabel(now)}) — IronForge`,
+    `Тренировок выполнено: ${weekWorkouts.length}${planned ? ` из ${planned} по плану` : ''}`,
+    `Общий тоннаж недели: ${totalVol} кг`,
+    highRpeHits.length ? `Высокое усилие (RPE 9.5–10): ${highRpeHits.join(', ')}` : 'Предельное усилие (RPE 9.5–10): не зафиксировано',
+    discomfortHits.length ? `Дискомфорт / жалобы: ${discomfortHits.join(', ')}` : 'Дискомфорт в суставах: без жалоб',
+    swapHits.length ? `Замены упражнений: ${swapHits.join(', ')}` : 'Замены упражнений: по плану'
+  ];
+
+  if (options.userNote?.trim()) {
+    lines.push(`Комментарий атлета: ${options.userNote.trim()}`);
+  }
+
+  return lines.join('\n');
 }

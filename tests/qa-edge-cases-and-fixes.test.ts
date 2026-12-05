@@ -480,8 +480,8 @@ describe('QA regression & edge-case suite', () => {
     const singleWarmupHtml = renderToString(
       React.createElement(WorkoutSetRow, {
         set: { id: 'w0', setNumber: 0, weight: 20, reps: 8, completed: false, type: 'warmup', isWarmup: true },
-        weightStep: 2.5,
-        trackingMode: 'reps',
+        hasWeight: true,
+        isTimed: false,
         warmupIndex: 0,
         warmupCount: 1,
         onCycleType: () => {},

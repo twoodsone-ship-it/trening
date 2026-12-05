@@ -36,6 +36,7 @@ interface SettingsModalProps {
   onUpdateSettings: (newSettings: AppSettings) => void;
   onDataReload: () => void;
   onImportProgram?: (jsonText: string) => boolean;
+  installOption?: React.ReactNode;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -46,7 +47,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   history = [],
   onUpdateSettings,
   onDataReload,
-  onImportProgram
+  onImportProgram,
+  installOption
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const programFileRef = useRef<HTMLInputElement>(null);
@@ -260,6 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Settings list */}
         <div className="my-5 space-y-4">
+          {installOption}
           <div className="space-y-1.5">
             <span className="forge-section-label px-1 block">Звук и обратная связь</span>
             <div className="surface-panel divide-y divide-[var(--border-subtle)]">

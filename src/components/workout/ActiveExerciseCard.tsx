@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Calculator, ChevronDown, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
-import type { ActiveExerciseSession, DayType, SetHistoryEntry } from '../../types';
+import type { ActiveExerciseSession, DayType } from '../../types';
 import { cn } from '../../utils/cn';
 import { WorkoutSetRow } from './WorkoutSetRow';
 import { ExerciseHistoryChart } from '../ExerciseHistoryChart';
@@ -23,7 +23,6 @@ interface ActiveExerciseCardProps {
   onRepsDelta: (setIdx: number, delta: number) => void;
   onDurationDelta: (setIdx: number, deltaSeconds: number) => void;
   onToggleComplete: (setIdx: number) => void;
-  onStartFocus?: (setIdx: number) => void;
   focusSetIdx?: number | null;
   onAddSet: () => void;
   onAddWarmup: () => void;
@@ -62,7 +61,6 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   onRepsDelta,
   onDurationDelta,
   onToggleComplete,
-  onStartFocus,
   focusSetIdx,
   onAddSet,
   onAddWarmup,
@@ -89,17 +87,21 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
       : `${previousSet.weight} × ${previousSet.reps}`
     : null;
 
+  const isTimed = ex.trackingMode === 'duration';
+  const hasWeight = !isTimed && ex.weightStep > 0;
+  const weightLabel = ex.isCounterweight ? 'Помощь' : ex.equipment === 'bodyweight' ? '+ кг' : ex.unilateral ? 'кг/ст.' : 'кг';
   const allCompleted = ex.sets.length > 0 && completedCount === ex.sets.length;
+  const warmupSets = ex.sets.filter(set => set.type === 'warmup' || set.isWarmup);
   const pct = ex.sets.length > 0 ? Math.round((completedCount / ex.sets.length) * 100) : 0;
 
   return (
     <div
       className={cn(
-        'rounded transition-colors overflow-hidden',
+        'workout-exercise transition-colors overflow-hidden',
         expanded
-          ? 'surface-card border-2 border-accent border-l-4'
+          ? 'surface-card'
           : allCompleted
-            ? 'surface-inset rail-success'
+            ? 'surface-inset'
             : 'surface-panel'
       )}
     >
@@ -111,16 +113,16 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-xs font-bold uppercase tracking-wider text-accent">{muscleCategoryLabel(ex.category)}</span>
+            <span className="text-xs font-semibold text-forge-secondary">{muscleCategoryLabel(ex.category)}</span>
             {allCompleted ? (
-              <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-[2px] bg-[var(--success-bg)] text-[var(--success-text)] border border-[var(--success-border)]">
-                ГОТОВО {completedCount}/{ex.sets.length}
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--success-bg)] text-[var(--success-text)] border border-[var(--success-border)]">
+                Готово {completedCount}/{ex.sets.length}
               </span>
             ) : (
               <span className="text-xs font-mono tabular-nums text-muted">{completedCount}/{ex.sets.length} готово</span>
             )}
           </div>
-          <h2 className="font-display font-bold text-xl uppercase text-forge-text mt-0.5 leading-snug">{ex.name}</h2>
+          <h2 className="font-bold text-lg text-forge-text mt-0.5 leading-snug">{ex.name}</h2>
           {!expanded && (
             <p className="text-xs text-muted mt-1 font-mono tabular-nums">
               {targetSummary}
@@ -142,7 +144,43 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
       )}
 
       {expanded && (
-        <div className="px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+        <div className="px-3 sm:px-4 pb-3 space-y-2 border-t border-[var(--border-subtle)] pt-2">
+          <div className="flex items-center justify-between gap-2 text-xs text-forge-secondary">
+            <p>{targetSummary}</p>
+            <span className={cn('rounded px-2 py-1 border font-medium text-right', badgeClass)}>{cleanBadgeText(ex.recommendation.badgeText)}</span>
+          </div>
+          <div className="space-y-1">
+            <div className="workout-set-grid workout-set-heading" aria-hidden="true">
+              <span>Сет</span>
+              <span>Прошлый</span>
+              <span>{hasWeight ? weightLabel : 'Вес'}</span>
+              <span>{isTimed ? 'Сек.' : 'Повт.'}</span>
+              <span>Готово</span>
+            </div>
+            {ex.sets.map((set, setIdx) => (
+              <WorkoutSetRow
+                key={set.id}
+                set={set}
+                targetEffort={getTargetEffort(dayType, deload)}
+                previousSet={previousSetFor(set, ex.previousPerformance?.sets)}
+                hasWeight={hasWeight}
+                isTimed={isTimed}
+                defaultDurationSeconds={ex.defaultDurationSeconds}
+                warmupIndex={Math.max(0, warmupSets.indexOf(set))}
+                warmupCount={warmupSets.length}
+                onCycleType={() => onCycleSetType(setIdx)}
+                onCopyPrevious={() => onCopyPrevious(setIdx)}
+                onWeightDelta={delta => onWeightDelta(setIdx, delta)}
+                onRepsDelta={delta => onRepsDelta(setIdx, delta)}
+                onDurationDelta={delta => onDurationDelta(setIdx, delta)}
+                onToggleComplete={() => onToggleComplete(setIdx)}
+                isFocusTarget={focusSetIdx === setIdx}
+              />
+            ))}
+          </div>
+          <details className="exercise-tools">
+            <summary><ChevronDown className="w-4 h-4" aria-hidden="true" /> Опции упражнения</summary>
+            <div className="space-y-2 pb-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
@@ -278,56 +316,8 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
             </div>
           )}
 
-          <div className={cn('p-3 rounded border border-l-4 text-xs flex items-center justify-between gap-2', badgeClass)}>
-            <div className="min-w-0">
-              <span className="font-bold text-forge-text block leading-snug">{cleanBadgeText(ex.recommendation.badgeText)}</span>
-              <span className="text-xs text-forge-secondary block tabular-nums mt-0.5">
-                Цель: {targetSummary}
-              </span>
             </div>
-            <span className="text-xs px-2 py-1 surface-inset font-mono tabular-nums font-bold shrink-0">
-              {ex.weightStep > 0 ? `+${ex.weightStep} кг` : 'техника'}
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-[68px_minmax(0,1fr)_48px] gap-2 px-1 forge-section-label">
-              <span>Сет</span>
-              <span>Вес × повторы</span>
-              <span className="text-right">Старт</span>
-            </div>
-            {(() => {
-              const warmupSets = ex.sets.filter(s => s.type === 'warmup' || s.isWarmup);
-              return ex.sets.map((set, setIdx) => {
-                const prevSet: SetHistoryEntry | undefined = previousSetFor(set, ex.previousPerformance?.sets);
-                const warmupIdx = warmupSets.indexOf(set);
-                return (
-                  <WorkoutSetRow
-                    targetEffort={getTargetEffort(dayType, deload)}
-                    key={set.id}
-                    set={set}
-                    previousSet={prevSet}
-                    weightStep={ex.weightStep}
-                    trackingMode={ex.trackingMode || 'reps'}
-                    isBodyweight={ex.equipment === 'bodyweight'}
-                    isCounterweight={Boolean(ex.isCounterweight)}
-                    unilateral={Boolean(ex.unilateral)}
-                    warmupIndex={warmupIdx >= 0 ? warmupIdx : 0}
-                    warmupCount={warmupSets.length}
-                    onCycleType={() => onCycleSetType(setIdx)}
-                  onCopyPrevious={() => onCopyPrevious(setIdx)}
-                  onWeightDelta={(delta) => onWeightDelta(setIdx, delta)}
-                  onRepsDelta={(delta) => onRepsDelta(setIdx, delta)}
-                  onDurationDelta={(delta) => onDurationDelta(setIdx, delta)}
-                  onToggleComplete={() => onToggleComplete(setIdx)}
-                  onStartFocus={onStartFocus ? () => onStartFocus(setIdx) : undefined}
-                  isFocusTarget={focusSetIdx === setIdx}
-                />
-                );
-              });
-            })()}
-          </div>
-
+          </details>
           <div className="flex items-center justify-between pt-2 gap-2">
             <div className="flex gap-1.5 flex-wrap">
               <button

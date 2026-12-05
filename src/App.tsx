@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { HomeView } from './components/HomeView';
 import { Navigation } from './components/Navigation';
-import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { PWAInstallOption, usePWAInstall } from './components/PWAInstallBanner';
 import { useWorkoutSession } from './hooks/useWorkoutSession';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { storageService } from './services/storageService';
@@ -28,6 +28,7 @@ export const App: React.FC = () => {
   if (import.meta.env.DEV && typeof window !== 'undefined' && window.location.search.includes('trigger_error=1')) {
     throw new Error('QA trigger error');
   }
+  const pwaInstall = usePWAInstall();
   const swIntervalRef = useRef<number | null>(null);
   const { needRefresh: [needRefresh, setNeedRefresh], updateServiceWorker } = useRegisterSW({
     onRegisteredSW(_swUrl, registration) {
@@ -127,7 +128,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-forge-base text-forge-text flex flex-col font-sans selection:bg-accent selection:text-accent-ink">
+    <div className={`ironforge-app min-h-screen min-h-[100dvh] bg-forge-base text-forge-text flex flex-col font-sans selection:bg-accent selection:text-accent-ink${isRestTimerOpen && !isViewActiveWorkout ? ' app-with-minimized-rest' : ''}`}>
       {needRefresh && !activeWorkout && (
         <div className="px-4 pt-3 max-w-lg mx-auto w-full">
           <div className="rounded border-2 border-accent bg-[var(--bg-surface)] p-3 flex items-center justify-between gap-3 text-sm">
@@ -137,7 +138,6 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
-      <PWAInstallBanner />
 
       <main className="flex-1">
         {activeWorkout && (
@@ -180,6 +180,7 @@ export const App: React.FC = () => {
                 history={history}
                 settings={settings}
                 onUpdateSettings={updateSettings}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenHeavyLightSettings={() => {
                   setShowHeavyLightSettings(true);
                   setIsSettingsOpen(true);
@@ -202,9 +203,12 @@ export const App: React.FC = () => {
               />
             )}
 
-            {activeTab === 'analytics' && (
+            {activeTab !== 'home' && (
               <Suspense fallback={<div className="p-8 text-center text-muted text-sm">Загрузка…</div>}>
                 <AnalyticsView
+                  key={activeTab}
+                  view={activeTab === 'history' ? 'history' : 'progress'}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
                   history={history}
                   templates={templates}
                   settings={settings}
@@ -221,8 +225,10 @@ export const App: React.FC = () => {
             {!programSetupOpen && (
               <Navigation
                 activeTab={activeTab}
-                onSelectTab={setActiveTab}
-                onOpenSettings={() => setIsSettingsOpen(true)}
+                onSelectTab={tab => {
+                  if (tab !== activeTab) window.scrollTo(0, 0);
+                  setActiveTab(tab);
+                }}
                 hasActiveWorkout={!!activeWorkout}
                 onReturnToActiveWorkout={() => setIsViewActiveWorkout(true)}
               />
@@ -257,6 +263,7 @@ export const App: React.FC = () => {
           onUpdateSettings={updateSettings}
           onDataReload={loadData}
           onImportProgram={importSharedProgram}
+          installOption={<PWAInstallOption {...pwaInstall} />}
         />
       </Suspense>
     </div>

@@ -6,14 +6,16 @@ import {
   ChevronDown, 
   ChevronUp,
   Sparkles,
-  BarChart3
+  BarChart3,
+  Settings
 } from 'lucide-react';
 import type { AppSettings, CompletedWorkout, WorkoutTemplate } from '../types';
 import { collectPersonalRecords, summarizeDiscomfort } from '../utils/workoutAnalytics';
 import { calculateStreak, workoutsThisWeek } from '../utils/streak';
 import { computeWeeklyMuscleVolume } from '../utils/muscleBalance';
-import { storageService } from '../services/storageService';
+import { deriveExerciseHistoryFromCompletedWorkouts, storageService } from '../services/storageService';
 import { pluralize } from '../utils/pluralize';
+import { ExerciseHistoryChart } from './ExerciseHistoryChart';
 import { WorkoutTrendChart } from './WorkoutTrendChart';
 import { BodyWeightPanel } from './BodyWeightPanel';
 import { WorkoutEditModal } from './WorkoutEditModal';
@@ -24,6 +26,8 @@ import { cleanBadgeText, muscleCategoryLabel } from '../utils/uiLabels';
 import { cn } from '../utils/cn';
 
 interface AnalyticsViewProps {
+  view?: 'all' | 'history' | 'progress';
+  onOpenSettings?: () => void;
   history: CompletedWorkout[];
   templates: WorkoutTemplate[];
   settings?: AppSettings;
@@ -46,6 +50,8 @@ interface DeleteUndoState {
 }
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
+  view = 'all',
+  onOpenSettings,
   history,
   templates,
   settings = storageService.getSettings(),
@@ -66,14 +72,30 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [storageError, setStorageError] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<DeleteUndoState | null>(null);
   const [isAiReviewOpen, setIsAiReviewOpen] = useState(false);
+  const [chartExerciseId, setChartExerciseId] = useState('');
 
   const periodHistory = useMemo(() => {
     const cutoff = Date.now() - periodWeeks * 7 * 86400000;
     return history.filter(w => w.endTime >= cutoff);
   }, [history, periodWeeks]);
-  const visibleWorkouts = useMemo(
-    () => periodHistory.slice(0, visibleCount),
-    [periodHistory, visibleCount]
+  const journalHistory = view === 'history' ? history : periodHistory;
+  const visibleWorkouts = journalHistory.slice(0, visibleCount);
+  const chartExercises = useMemo(() => {
+    const exercises = new Map<string, CompletedWorkout['exercises'][number]>();
+    for (const workout of history) {
+      if (workout.workoutMode === 'calibration') continue;
+      for (const exercise of workout.exercises) {
+        if (!exercises.has(exercise.exerciseId)) exercises.set(exercise.exerciseId, exercise);
+      }
+    }
+    return exercises;
+  }, [history]);
+  const selectedChartExercise = chartExercises.get(chartExerciseId) ?? chartExercises.values().next().value;
+  const exerciseHistory = useMemo(
+    () => view === 'progress' && selectedChartExercise
+      ? deriveExerciseHistoryFromCompletedWorkouts(selectedChartExercise.exerciseId, history)
+      : [],
+    [history, selectedChartExercise, view]
   );
 
   // Compute aggregated stats
@@ -185,10 +207,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   return (
     <div
       className={cn(
-        'max-w-2xl md:max-w-[720px] mx-auto p-3 sm:p-4 space-y-4 sm:space-y-6 text-forge-text animate-fade-in',
+        'analytics-screen max-w-lg md:max-w-[720px] mx-auto px-5 pt-[max(1.25rem,env(safe-area-inset-top))] space-y-4 sm:space-y-6 text-forge-text animate-fade-in',
         (editingWorkout || undoState || storageError) && 'relative z-50'
       )}
-      style={{ paddingBottom: 'calc(var(--bottom-nav-height, 5rem) + 2.5rem)' }}
     >
       {/* Dismissible Error Banner */}
       {storageError && (
@@ -226,17 +247,42 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       )}
 
-      {/* Top Title */}
+      <header className="flex items-start justify-between gap-3 pt-2">
+        <div>
+          <p className="text-sm font-bold text-accent">IronForge</p>
+          <h1 className="screen-title">{view === 'history' ? 'История' : 'Прогресс'}</h1>
+        </div>
+        {onOpenSettings && (
+          <button type="button" className="screen-settings btn-secondary" aria-label="Настройки" onClick={onOpenSettings}>
+            <Settings className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+      </header>
+
+      {view === 'progress' && (
+        <section className="surface-panel p-4 space-y-3" aria-labelledby="exercise-chart-title">
+          <h2 id="exercise-chart-title" className="text-lg font-bold">По упражнениям</h2>
+          {selectedChartExercise ? (
+            <>
+              <select aria-label="Упражнение для графика" className="screen-select"
+                value={selectedChartExercise.exerciseId} onChange={event => setChartExerciseId(event.target.value)}>
+                {[...chartExercises.values()].map(exercise => (
+                  <option value={exercise.exerciseId} key={exercise.exerciseId}>{exercise.name}</option>
+                ))}
+              </select>
+              <ExerciseHistoryChart key={selectedChartExercise.exerciseId} history={exerciseHistory}
+                trackingMode={selectedChartExercise.trackingMode} weeks={periodWeeks} />
+            </>
+          ) : <p className="text-sm text-forge-secondary">График появится после завершённой тренировки.</p>}
+        </section>
+      )}
+
+      {view !== 'history' && <>
       <div>
-        <p className="forge-eyebrow">IronForge · аналитика</p>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase text-forge-text mt-1.5">Прогресс и рекорды</h1>
-        <p className="text-xs text-forge-secondary mt-1">
-          Статистика прогресса, тоннаж и расчётные 1RM максимумы
-        </p>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-mono font-bold px-2.5 py-1 rounded-[3px] bg-[var(--accent-surface)] text-accent border border-[var(--accent-border)] tabular-nums">
-              <Flame className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> Streak {streak} дн.
+              <Flame className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> Серия: {streak} дн.
             </span>
             <span className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-mono font-bold px-2.5 py-1 rounded-[3px] bg-[var(--bg-surface)] text-forge-text border border-[var(--border-strong)] tabular-nums">
               Эта неделя: {weekCount}
@@ -427,16 +473,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         )}
       </div>
 
-      {/* Workout History Log Feed */}
-      <div className="space-y-3">
+      </>}
+
+      {view !== 'progress' && <div className="space-y-3">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-accent" strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="font-bold text-base text-forge-text">История тренировок</h2>
+          <h2 className="font-bold text-base text-forge-text">{view === 'history' ? 'Завершённые тренировки' : 'История тренировок'}</h2>
         </div>
 
-        {periodHistory.length === 0 ? (
+        {journalHistory.length === 0 ? (
           <div className="surface-panel p-8 text-center text-muted text-sm">
-            Журнал пуст. Начните тренировку на вкладке «Главная» и завершите её, чтобы сохранить историю.
+            Журнал пуст. Начните тренировку на вкладке «Сегодня» и завершите её, чтобы сохранить историю.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -572,16 +619,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         )}
 
-        {periodHistory.length > visibleCount && (
+        {journalHistory.length > visibleCount && (
           <button
             type="button"
             onClick={() => setVisibleCount(c => c + 30)}
             className="w-full min-h-[44px] py-3 rounded bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs font-bold text-muted hover:text-forge-text"
           >
-            Показать ещё ({periodHistory.length - visibleCount})
+            Показать ещё ({journalHistory.length - visibleCount})
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Edit Workout Modal */}
       {editingWorkout && (

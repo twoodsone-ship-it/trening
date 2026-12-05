@@ -3,7 +3,7 @@ import { getFocusIntervalProgress, startFocusInterval, toggleFocusIntervalPause,
 import { DISCOMFORT_AREAS } from '../utils/workoutAnalytics';
 import { parseFocusSetInput, type FocusSetEdits } from '../utils/focusSetInput';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, Clock, Minus, Minimize2, Pause, Plus, Play, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Clock, Minus, Minimize2, Pause, Plus, Play, RotateCcw, X } from 'lucide-react';
 import { EXERCISE_GIF_MAP } from '../data/exerciseCatalog';
 import { soundService } from '../services/audioService';
 import type { ActiveExerciseSession, DayType, WorkoutSet } from '../types';
@@ -202,7 +202,7 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
   if (!isVisible || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div ref={containerRef} {...dialogProps} className="fixed inset-0 z-[220] h-[100dvh] bg-forge-base flex flex-col text-forge-text animate-fade-in">
+    <div ref={containerRef} {...dialogProps} className="focus-workout fixed inset-0 z-[220] h-[100dvh] bg-forge-base flex flex-col text-forge-text animate-fade-in">
       <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pb-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -247,8 +247,8 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-md mx-auto flex flex-col gap-3 min-h-full justify-between py-2.5">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        <div className="max-w-md mx-auto py-2.5">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs text-muted border-b border-[var(--border-subtle)] pb-2.5 tabular-nums">
               <span>Упражнение <strong className="text-forge-text font-mono">{exerciseNumber}/{exerciseCount}</strong></span>
@@ -259,10 +259,10 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
             </div>
             {showIntroduction && <p role="status" className="text-accent font-bold text-center text-lg uppercase font-display">Следующее упражнение</p>}
             <div className="text-center space-y-1">
-              <p className="font-mono text-xs font-bold uppercase tracking-wider text-accent">
+              <p className="text-sm font-semibold text-accent">
                 {phaseLabel.headerLabel}
               </p>
-              <h2 id="focus-set-title" className="font-display text-3xl sm:text-4xl font-bold text-forge-text uppercase leading-[0.98]">
+              <h2 id="focus-set-title" className="text-3xl sm:text-4xl font-bold text-forge-text leading-tight">
                 {exercise.name}
               </h2>
               {showIntroduction && <p className="text-sm text-forge-secondary pt-1">Подготовь оборудование и посмотри технику перед стартом.</p>}
@@ -274,95 +274,13 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setAnimationOpen(true)} className="flex-1 min-h-[44px] px-3 btn-secondary flex items-center justify-center gap-2 text-xs">
-                <Play className="w-4 h-4 text-accent" strokeWidth={1.75} aria-hidden="true" /> Анимация
-              </button>
-              {onReportDiscomfort && (
-                <button
-                  type="button"
-                  onClick={() => setDiscomfortOpen(v => !v)}
-                  aria-expanded={discomfortOpen}
-                  className={cn(
-                    'min-h-[44px] px-3 rounded border flex items-center justify-center gap-1.5 text-xs font-bold',
-                    exercise.discomfort
-                      ? 'bg-[var(--danger-bg)] text-[var(--danger-text)] border-[var(--danger-border)]'
-                      : 'btn-secondary text-forge-secondary hover:text-[var(--warning-text)]'
-                  )}
-                >
-                  <AlertTriangle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Дискомфорт
-                </button>
-              )}
-            </div>
-
-            {discomfortOpen && onReportDiscomfort && (
-              <div className="p-3 rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] space-y-2">
-                <p className="text-xs font-bold text-[var(--warning-text)]">Выберите зону — подберём безопасную замену и запишем в отчёт:</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {DISCOMFORT_AREAS.map(area => (
-                    <button
-                      key={area}
-                      type="button"
-                      onClick={() => {
-                        setDiscomfortOpen(false);
-                        onReportDiscomfort(area);
-                      }}
-                      className="min-h-[44px] px-3 rounded border border-[var(--warning-border)] bg-[var(--bg-surface)] text-xs font-bold text-forge-text hover:border-accent"
-                    >
-                      {area}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {exercise.coachNote && (
-              <div className="p-2.5 surface-inset rail-accent text-xs text-forge-text leading-snug">
-                <span className="font-mono font-bold text-accent uppercase tracking-wider mr-1.5">Тренер:</span>
-                <span>{exercise.coachNote}</span>
-              </div>
-            )}
-
-            {(exercise.unilateral || exercise.isCounterweight || (exercise.equipment === 'bodyweight' && exercise.weightStep > 0)) && (
-              <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-forge-secondary">
-                {exercise.unilateral && (
-                  <span className="px-2 py-0.5 surface-inset">
-                    {exercise.equipment === 'dumbbell' ? 'Укажите вес 1 гантели' : 'На 1 сторону'}
-                  </span>
-                )}
-                {exercise.isCounterweight && (
-                  <span className="px-2 py-0.5 surface-inset">
-                    Противовес (меньше = тяжелее)
-                  </span>
-                )}
-                {exercise.equipment === 'bodyweight' && exercise.weightStep > 0 && (
-                  <span className="px-2 py-0.5 surface-inset">
-                    0 = свой вес · &gt;0 = доп. вес на поясе
-                  </span>
-                )}
-              </div>
-            )}
-
-            <details open={showIntroduction} className="surface-inset rail-accent px-3 py-1 text-xs leading-snug text-forge-text group">
-              <summary className="cursor-pointer min-h-[44px] flex items-center justify-between list-none font-bold">
-                <span>Техника: {shortCue(setupTip)}</span>
-                <span className="font-mono text-accent uppercase ml-2 shrink-0 group-open:hidden">Открыть</span>
-                <span className="font-mono text-muted uppercase ml-2 shrink-0 hidden group-open:inline">Свернуть</span>
-              </summary>
-              <div className="pb-2.5 pt-1 space-y-1.5 border-t border-[var(--border-subtle)] text-forge-secondary">
-                <p><span className="text-accent font-semibold">Старт:</span> {setupTip}</p>
-                <p><span className="text-accent font-semibold">Движение:</span> {executionTip}</p>
-                {exercise.technique?.breathing && <p><span className="text-accent font-semibold">Дыхание:</span> {exercise.technique.breathing}</p>}
-              </div>
-            </details>
-
             {!showIntroduction && (
               <div className="space-y-2.5">
                 <p className="text-xs text-forge-secondary">Нажми на число, чтобы ввести значение вручную.</p>
                 {prev && onCopyPrevious && <button type="button" onClick={() => {
                   edits.current = {};
                   onCopyPrevious();
-                }} className="min-h-[44px] w-full px-3 btn-secondary text-xs font-bold">
+                }} className="min-h-[48px] w-full px-3 btn-secondary text-xs font-semibold">
                   Как прошлый подход
                 </button>}
                 {!isBodyweight && (
@@ -382,9 +300,8 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                     onPlus={() => step('weight', exercise.weightStep || 2.5, onWeightDelta)}
                   />
                 )}
-                {plateResult && <PlateLoadingGuide result={plateResult} targetWeight={set.weight} barbellWeight={barbellWeight} />}
                 {exercise.cardioIntensity && (
-                  <p className="text-xs text-accent font-mono font-semibold uppercase tracking-wider">
+                  <p className="text-xs text-accent font-semibold">
                     {exercise.cardioIntensity === 'intervals' ? 'Интервалы' : exercise.cardioIntensity === 'easy' ? 'Лёгкий темп' : 'Умеренный темп'}
                   </p>
                 )}
@@ -464,15 +381,106 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                 )}
               </div>
             )}
-          </div>
 
+            <details open={showIntroduction} className="exercise-tools surface-panel px-3">
+              <summary><ChevronDown className="w-4 h-4" aria-hidden="true" /> Техника и оборудование</summary>
+              <div className="space-y-2 pb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => setAnimationOpen(true)} className="flex-1 min-h-[44px] px-3 btn-secondary flex items-center justify-center gap-2 text-xs">
+                    <Play className="w-4 h-4 text-accent" strokeWidth={1.75} aria-hidden="true" /> Анимация
+                  </button>
+                  {onReportDiscomfort && (
+                    <button
+                      type="button"
+                      onClick={() => setDiscomfortOpen(v => !v)}
+                      aria-expanded={discomfortOpen}
+                      className={cn(
+                        'min-h-[44px] px-3 rounded border flex items-center justify-center gap-1.5 text-xs font-bold',
+                        exercise.discomfort
+                          ? 'bg-[var(--danger-bg)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                          : 'btn-secondary text-forge-secondary hover:text-[var(--warning-text)]'
+                      )}
+                    >
+                      <AlertTriangle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Дискомфорт
+                    </button>
+                  )}
+                </div>
+
+                {discomfortOpen && onReportDiscomfort && (
+                  <div className="p-3 rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] space-y-2">
+                    <p className="text-xs font-bold text-[var(--warning-text)]">Выберите зону — подберём безопасную замену и запишем в отчёт:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DISCOMFORT_AREAS.map(area => (
+                        <button
+                          key={area}
+                          type="button"
+                          onClick={() => {
+                            setDiscomfortOpen(false);
+                            onReportDiscomfort(area);
+                          }}
+                          className="min-h-[44px] px-3 rounded border border-[var(--warning-border)] bg-[var(--bg-surface)] text-xs font-bold text-forge-text hover:border-accent"
+                        >
+                          {area}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {exercise.coachNote && (
+                  <div className="p-2.5 surface-inset rail-accent text-xs text-forge-text leading-snug">
+                    <span className="font-mono font-bold text-accent uppercase tracking-wider mr-1.5">Тренер:</span>
+                    <span>{exercise.coachNote}</span>
+                  </div>
+                )}
+
+                {(exercise.unilateral || exercise.isCounterweight || (exercise.equipment === 'bodyweight' && exercise.weightStep > 0)) && (
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-forge-secondary">
+                    {exercise.unilateral && (
+                      <span className="px-2 py-0.5 surface-inset">
+                        {exercise.equipment === 'dumbbell' ? 'Укажите вес 1 гантели' : 'На 1 сторону'}
+                      </span>
+                    )}
+                    {exercise.isCounterweight && (
+                      <span className="px-2 py-0.5 surface-inset">
+                        Противовес (меньше = тяжелее)
+                      </span>
+                    )}
+                    {exercise.equipment === 'bodyweight' && exercise.weightStep > 0 && (
+                      <span className="px-2 py-0.5 surface-inset">
+                        0 = свой вес · &gt;0 = доп. вес на поясе
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <details open={showIntroduction} className="surface-inset rail-accent px-3 py-1 text-xs leading-snug text-forge-text group">
+                  <summary className="cursor-pointer min-h-[44px] flex items-center justify-between list-none font-bold">
+                    <span>Техника: {shortCue(setupTip)}</span>
+                    <span className="font-mono text-accent uppercase ml-2 shrink-0 group-open:hidden">Открыть</span>
+                    <span className="font-mono text-muted uppercase ml-2 shrink-0 hidden group-open:inline">Свернуть</span>
+                  </summary>
+                  <div className="pb-2.5 pt-1 space-y-1.5 border-t border-[var(--border-subtle)] text-forge-secondary">
+                    <p><span className="text-accent font-semibold">Старт:</span> {setupTip}</p>
+                    <p><span className="text-accent font-semibold">Движение:</span> {executionTip}</p>
+                    {exercise.technique?.breathing && <p><span className="text-accent font-semibold">Дыхание:</span> {exercise.technique.breathing}</p>}
+                  </div>
+                </details>
+                {plateResult && <PlateLoadingGuide result={plateResult} targetWeight={set.weight} barbellWeight={barbellWeight} />}
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <footer className="focus-workout-footer">
+        <div className="max-w-md mx-auto space-y-2">
           {!showIntroduction && !isTrial && !skipRpePrompt && (
             <div className="surface-inset p-2" role="group" aria-label="Быстрый выбор RPE">
               <p className="px-1 text-xs text-forge-secondary">RPE</p>
               <div className="mt-1 grid grid-cols-5 gap-1">
                 {[6, 7, 8, 9, 10].map(rpe => (
                   <button type="button" key={rpe} aria-label={`RPE ${rpe}`} aria-pressed={quickRpe === rpe}
-                    className={cn('min-h-[44px] min-w-[44px] text-sm font-bold', quickRpe === rpe ? 'btn-accent' : 'btn-secondary')}
+                    className={cn('min-h-[48px] min-w-[48px] text-sm font-bold', quickRpe === rpe ? 'btn-accent' : 'btn-secondary')}
                     onClick={() => setQuickRpe(value => value === rpe ? undefined : rpe)}>{rpe}</button>
                 ))}
               </div>
@@ -482,7 +490,7 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
             type="button"
             onClick={() => showIntroduction ? onConfirmIntroduction() : onComplete(quickRpe, edits.current)}
             className={cn(
-              'sticky bottom-0 z-10 w-full py-4 font-black text-base sm:text-lg uppercase tracking-wide flex items-center justify-center gap-2 min-h-[60px]',
+              'w-full px-3 py-2 font-bold text-base sm:text-lg flex items-center justify-center gap-2 min-h-[54px]',
               set.completed ? 'btn-secondary text-muted' : 'btn-accent'
             )}
           >
@@ -490,7 +498,7 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
             {showIntroduction ? 'Готов, начать упражнение' : set.completed ? 'Подход отмечен' : isTrial ? 'Пробный подход выполнен' : isTimed ? 'Интервал выполнен' : 'Подход выполнен'}
           </button>
         </div>
-      </div>
+      </footer>
       {animationOpen && <div ref={animContainerRef} {...animDialogProps} className="fixed inset-0 z-[230] bg-forge-base p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-4">
         <header className="flex items-center justify-between gap-3"><h3 id="focus-animation-title" className="font-bold text-base">{exercise.name}</h3><button autoFocus type="button" onClick={() => setAnimationOpen(false)} aria-label="Закрыть анимацию" className="w-12 h-12 shrink-0 rounded border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] flex items-center justify-center"><X strokeWidth={1.75} /></button></header>
         <div className="flex-1 min-h-0 flex items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden relative">
@@ -561,17 +569,17 @@ function FocusStepper({
   const [draft, setDraft] = useState('');
 
   return (
-    <div className="surface-card p-2.5 flex items-center justify-between gap-2.5">
+    <div className="surface-card p-2 flex items-center justify-between gap-2">
       <button
         type="button"
         onClick={onMinus}
-        className="w-16 h-16 shrink-0 btn-secondary flex items-center justify-center"
+        className="w-12 h-12 shrink-0 btn-secondary flex items-center justify-center"
         aria-label={`Уменьшить ${label}`}
       >
         <Minus className="w-6 h-6" strokeWidth={2} aria-hidden="true" />
       </button>
-      <div className="flex-1 min-w-0 surface-inset py-2 px-2 text-center">
-        <p className="forge-section-label truncate">{label}</p>
+      <div className="flex-1 min-w-0 px-2 text-center">
+        <p className="text-xs font-medium text-forge-secondary truncate">{label}</p>
         {editingDirect && onCommitDirect && value !== undefined ? (
           <input
             type="text"
@@ -599,7 +607,7 @@ function FocusStepper({
               setEditingDirect(true);
             }}
             aria-label={`Ввести ${label} вручную`}
-            className="w-full font-mono text-4xl font-black text-forge-text tabular-nums leading-none mt-1 min-h-[44px] flex items-center justify-center"
+            className="w-full text-4xl font-bold text-forge-text tabular-nums leading-none min-h-[48px] flex items-center justify-center"
           >
             {displayValue ?? value}
           </button>
@@ -612,7 +620,7 @@ function FocusStepper({
       <button
         type="button"
         onClick={onPlus}
-        className="w-16 h-16 shrink-0 btn-secondary flex items-center justify-center"
+        className="w-12 h-12 shrink-0 btn-secondary flex items-center justify-center"
         aria-label={`Увеличить ${label}`}
       >
         <Plus className="w-6 h-6" strokeWidth={2} aria-hidden="true" />

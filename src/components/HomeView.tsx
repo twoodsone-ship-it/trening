@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { Clock, Dumbbell, Play, RefreshCw, AlertTriangle, Target, Sparkles } from 'lucide-react';
+import { Clock, Dumbbell, Play, RefreshCw, AlertTriangle, Target, Sparkles, Settings, HeartPulse } from 'lucide-react';
 import type {
   ActiveProgram,
   CompletedWorkout,
@@ -48,6 +48,7 @@ interface HomeViewProps {
   settings: AppSettings;
   onUpdateSettings: (settings: AppSettings) => void;
   onOpenHeavyLightSettings?: () => void;
+  onOpenSettings?: () => void;
   activeProgram: ActiveProgram | null;
   onApplyProgram: (goal: ProgramGoal, days: DaysPerWeek, gym: GymProfile, coreSessions?: 0 | 1 | 2 | 3 | 4, cardioSessions?: number, alternateHeavyLight?: boolean) => void;
   onStartWorkout: (template: WorkoutTemplate, readiness: ReadinessLevel, dayType?: DayType, options?: { applyBreakIntro?: boolean }) => void;
@@ -72,6 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   settings,
   onUpdateSettings,
   onOpenHeavyLightSettings,
+  onOpenSettings,
   activeProgram,
   onApplyProgram,
   onStartWorkout,
@@ -164,6 +166,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setCheckinTemplate(t);
   };
 
+  const launchWorkout = (template: WorkoutTemplate, readiness: ReadinessLevel, dayType?: DayType) => {
+    onStartWorkout(template, readiness, dayType, { applyBreakIntro: breakDays != null && applyBreakIntro });
+    setManualDayType(null);
+    setCheckinTemplate(null);
+  };
+
   const mins = useMemo(
     () => (nextTemplate ? estimateWorkoutMinutes(nextTemplate, effectiveDayType, settings.heavyLightConfig) : 0),
     [nextTemplate, effectiveDayType, settings.heavyLightConfig]
@@ -195,18 +203,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div
       className="home-view-shell max-w-lg md:max-w-[720px] mx-auto px-5 pt-[max(1.25rem,env(safe-area-inset-top))] text-forge-text animate-home-enter"
-      style={{
-        paddingBottom: hasActiveWorkout
-          ? 'calc(var(--bottom-nav-height, 5rem) + 1.5rem)'
-          : 'calc(var(--bottom-nav-height, 5rem) + 6rem)'
-      }}
     >
-      {showBackupReminder && (
-        <div role="status" aria-live="polite" className="mb-3 flex items-center gap-2 rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] p-3 text-xs text-[var(--warning-text)]">
-          <span className="flex-1">Пора скачать резервную копию тренировок в настройках.</span>
-          <button type="button" className="min-h-[44px] min-w-[44px] rounded" aria-label="Скрыть напоминание" onClick={() => onUpdateSettings({ ...settings, reminderDismissedAt: Date.now() })}>×</button>
-        </div>
-      )}
       {calibrationNotice && (
         <div role="status" aria-live="polite" className="mb-3 flex items-center gap-2 rounded border-2 border-accent bg-[var(--accent-surface)] p-3 text-xs text-accent">
           <span className="flex-1 font-semibold">{calibrationNotice}</span>
@@ -216,34 +213,136 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="pt-2 pb-4 space-y-2.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="forge-eyebrow">IronForge · пульт</p>
-            <h1 className="font-display text-3xl sm:text-4xl leading-[0.98] font-bold mt-1.5 tracking-tight uppercase">
-              {activeProgram?.title || 'Следующая тренировка'}
-            </h1>
+            <p className="text-sm font-bold text-accent">IronForge</p>
+            <h1 className="screen-title">Сегодня</h1>
+            <p className="text-sm text-forge-secondary mt-1">{activeProgram?.title}</p>
           </div>
-          <div className="shrink-0 surface-inset px-2.5 py-1.5 text-right">
-            <p className="forge-section-label">Неделя</p>
-            <p className="font-mono text-base font-black text-accent tabular-nums leading-tight">
-              {weekCount}/{daysPerWeek}
-            </p>
-          </div>
+          {onOpenSettings && (
+            <button type="button" className="screen-settings btn-secondary" aria-label="Настройки" onClick={onOpenSettings}>
+              <Settings className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        <div
-          className="flex items-center gap-1"
-          role="img"
-          aria-label={`Выполнено ${weekCount} из ${daysPerWeek} тренировок на этой неделе`}
-        >
-          {Array.from({ length: daysPerWeek }).map((_, idx) => (
-            <span
-              key={idx}
-              className={cn(
-                'h-1.5 flex-1 rounded-[1px]',
-                idx < weekCount ? 'bg-accent' : 'bg-[var(--border-subtle)]'
-              )}
-            />
-          ))}
+        <div className="flex items-center justify-between gap-3 text-xs text-forge-secondary">
+          <span>На этой неделе · <strong className="text-forge-text">{weekCount}/{daysPerWeek}</strong></span>
+          <div className="flex gap-1" aria-hidden="true">
+            {Array.from({ length: daysPerWeek }).map((_, idx) => (
+              <span key={idx} className={cn('h-1.5 w-5 rounded', idx < weekCount ? 'bg-accent' : 'bg-[var(--border-subtle)]')} />
+            ))}
+          </div>
         </div>
       </header>
+
+      <section className="surface-panel p-4 sm:p-5 mb-4">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="forge-section-label text-accent">
+            {hasActiveWorkout ? 'Сессия уже запущена' : 'Следующая тренировка'}
+          </p>
+          {effectiveDayType && <DayTypeBadge dayType={effectiveDayType} />}
+        </div>
+        <h2 className="text-2xl sm:text-3xl font-bold mt-1.5 tracking-tight leading-tight">
+          {nextTemplate?.name || 'План пока пуст'}
+        </h2>
+        <p className="text-sm text-forge-secondary mt-1.5 leading-snug">
+          {nextTemplate ? nextTemplate.description : 'Добавьте тренировку в настройках программы.'}
+        </p>
+
+        {programDays.length > 1 && !hasActiveWorkout && (
+          <label className="mt-3 block text-xs text-forge-secondary">
+            День программы
+            <select aria-label="День программы" value={nextTemplate?.id ?? ''} onChange={event => setSelectedDayId(event.target.value)}
+              className="mt-1 w-full min-w-0 min-h-[48px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded p-2 text-base text-forge-text">
+              {programDays.map((template, index) => <option key={template.id} value={template.id}>{index + 1}. {template.name}</option>)}
+            </select>
+          </label>
+        )}
+
+        {nextTemplate && (
+          <div className="grid grid-cols-3 gap-2 mt-4">
+            <div className="today-stat">
+              <p className="forge-section-label flex items-center gap-1">
+                <Dumbbell className="w-3 h-3 text-accent shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Упражнения</span>
+              </p>
+              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
+                {nextTemplate.exercises.length}
+              </p>
+            </div>
+            <div className="today-stat">
+              <p className="forge-section-label flex items-center gap-1">
+                <Clock className="w-3 h-3 text-accent shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Время</span>
+              </p>
+              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
+                ~{mins}<span className="text-xs font-normal text-muted ml-1">мин</span>
+              </p>
+            </div>
+            <div className="today-stat">
+              <p className="forge-section-label">Цикл</p>
+              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
+                {cycle ? `${cycle.week}/4` : '—'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {effectiveDayType && effectiveModeConfig && (
+          <div className="mt-3 space-y-2">
+            <DayTypeSwitcher value={effectiveDayType} onChange={setManualDayType} />
+            <p className="text-xs text-muted font-mono tabular-nums">
+              {effectiveModeConfig.targetSets} подх. · {effectiveModeConfig.minReps}–{effectiveModeConfig.maxReps} повт. · {effectiveModeConfig.percent1RM}% от e1RM · отдых {effectiveModeConfig.restSeconds} с
+            </p>
+          </div>
+        )}
+
+        {nextTemplate && !hasActiveWorkout && (
+          <div className="mt-4 flex flex-col gap-1">
+            <button type="button" className="btn-accent min-h-[52px] flex items-center justify-center gap-2 text-base font-bold"
+              onClick={() => launchWorkout(nextTemplate, 'optimal', effectiveDayType)}>
+              <Play className="h-4 w-4 fill-current" aria-hidden="true" /> Начать тренировку
+            </button>
+            <button type="button" onClick={() => beginFlow(nextTemplate)}
+              className="btn-ghost min-h-[48px] flex items-center justify-center gap-2 text-sm text-forge-secondary">
+              <HeartPulse className="h-4 w-4" aria-hidden="true" /> Учесть самочувствие
+            </button>
+          </div>
+        )}
+
+        {nextTemplate && nextTemplate.exercises.length > 0 && (
+          <div className="mt-3 border-t border-[var(--border-subtle)] pt-3 space-y-1.5">
+            <p className="text-sm font-semibold">План на тренировку</p>
+            <ul className="divide-y divide-[var(--border-subtle)] text-xs">
+              {nextTemplate.exercises.slice(0, 4).map((ex, idx) => (
+                <li key={ex.id} className="py-1.5 flex items-center justify-between gap-2">
+                  <span className="text-forge-text font-medium truncate">
+                    <span className="font-mono text-muted mr-1.5 tabular-nums">{idx + 1}.</span>
+                    {ex.name}
+                  </span>
+                  <span className="font-mono text-muted shrink-0 tabular-nums">
+                    {ex.trackingMode === 'duration'
+                      ? `${ex.targetSets} × ${ex.defaultDurationSeconds ?? 30} с`
+                      : ex.currentWeight > 0
+                        ? `${ex.currentWeight} кг · ${ex.targetSets}×${ex.minReps}–${ex.maxReps}`
+                        : `${ex.targetSets}×${ex.minReps}–${ex.maxReps}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {nextTemplate.exercises.length > 4 && (
+              <p className="text-[11px] font-mono text-muted pt-0.5">
+                + ещё {nextTemplate.exercises.length - 4} упр.
+              </p>
+            )}
+          </div>
+        )}
+
+        {activeProgram?.coachSummaryNote && (
+          <div className="mt-3 p-2.5 surface-inset rail-accent text-xs text-forge-text leading-snug">
+            <span className="font-mono font-bold text-accent uppercase tracking-wider mr-1.5">ИИ-тренер:</span>
+            <span>{activeProgram.coachSummaryNote}</span>
+          </div>
+        )}
+      </section>
 
       {showAdvice && (
         <div
@@ -291,104 +390,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
       )}
-
-      <section className="surface-hero p-4 sm:p-5 mb-5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <p className="forge-section-label text-accent">
-            {hasActiveWorkout ? 'Сессия уже запущена' : 'Следующая тренировка'}
-          </p>
-          {effectiveDayType && <DayTypeBadge dayType={effectiveDayType} />}
-        </div>
-        <h2 className="font-display text-3xl sm:text-[2.125rem] font-bold mt-1.5 tracking-tight leading-[0.98] uppercase">
-          {nextTemplate?.name || 'План пока пуст'}
-        </h2>
-        <p className="text-sm text-forge-secondary mt-1.5 leading-snug">
-          {nextTemplate ? nextTemplate.description : 'Добавьте тренировку в настройках программы.'}
-        </p>
-
-        {programDays.length > 1 && !hasActiveWorkout && (
-          <label className="mt-3 block text-xs text-forge-secondary">
-            День программы
-            <select aria-label="День программы" value={nextTemplate?.id ?? ''} onChange={event => setSelectedDayId(event.target.value)}
-              className="mt-1 w-full min-w-0 min-h-[44px] bg-[var(--bg-surface-inset)] border border-[var(--border-strong)] rounded p-2 text-base text-forge-text">
-              {programDays.map((template, index) => <option key={template.id} value={template.id}>{index + 1}. {template.name}</option>)}
-            </select>
-          </label>
-        )}
-
-        {nextTemplate && (
-          <div className="grid grid-cols-3 gap-2 mt-4">
-            <div className="surface-inset px-2.5 py-2">
-              <p className="forge-section-label flex items-center gap-1">
-                <Dumbbell className="w-3 h-3 text-accent shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>Упр.</span>
-              </p>
-              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
-                {nextTemplate.exercises.length}
-              </p>
-            </div>
-            <div className="surface-inset px-2.5 py-2">
-              <p className="forge-section-label flex items-center gap-1">
-                <Clock className="w-3 h-3 text-accent shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span>Время</span>
-              </p>
-              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
-                ~{mins}<span className="text-xs font-normal text-muted ml-0.5">м</span>
-              </p>
-            </div>
-            <div className="surface-inset px-2.5 py-2">
-              <p className="forge-section-label">Цикл</p>
-              <p className="font-mono text-lg font-black text-forge-text tabular-nums mt-0.5">
-                {cycle ? `${cycle.week}/4` : '—'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {effectiveDayType && effectiveModeConfig && (
-          <div className="mt-3 space-y-2">
-            <DayTypeSwitcher value={effectiveDayType} onChange={setManualDayType} />
-            <p className="text-xs text-muted font-mono tabular-nums">
-              {effectiveModeConfig.targetSets} подх. · {effectiveModeConfig.minReps}–{effectiveModeConfig.maxReps} повт. · {effectiveModeConfig.percent1RM}% от e1RM · отдых {effectiveModeConfig.restSeconds} с
-            </p>
-          </div>
-        )}
-
-        {nextTemplate && nextTemplate.exercises.length > 0 && (
-          <div className="mt-4 surface-inset p-3 space-y-1.5">
-            <p className="forge-section-label">Состав сессии</p>
-            <ul className="divide-y divide-[var(--border-subtle)] text-xs">
-              {nextTemplate.exercises.slice(0, 4).map((ex, idx) => (
-                <li key={ex.id} className="py-1.5 flex items-center justify-between gap-2">
-                  <span className="text-forge-text font-medium truncate">
-                    <span className="font-mono text-muted mr-1.5 tabular-nums">{idx + 1}.</span>
-                    {ex.name}
-                  </span>
-                  <span className="font-mono text-muted shrink-0 tabular-nums">
-                    {ex.trackingMode === 'duration'
-                      ? `${ex.targetSets}×${Math.round((ex.defaultDurationSeconds || 30) / 60)}м`
-                      : ex.currentWeight > 0
-                        ? `${ex.currentWeight} кг · ${ex.targetSets}×${ex.minReps}–${ex.maxReps}`
-                        : `${ex.targetSets}×${ex.minReps}–${ex.maxReps}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {nextTemplate.exercises.length > 4 && (
-              <p className="text-[11px] font-mono text-muted pt-0.5">
-                + ещё {nextTemplate.exercises.length - 4} упр.
-              </p>
-            )}
-          </div>
-        )}
-
-        {activeProgram?.coachSummaryNote && (
-          <div className="mt-3 p-2.5 surface-inset rail-accent text-xs text-forge-text leading-snug">
-            <span className="font-mono font-bold text-accent uppercase tracking-wider mr-1.5">ИИ-тренер:</span>
-            <span>{activeProgram.coachSummaryNote}</span>
-          </div>
-        )}
-      </section>
 
       {breakDays != null && (
         <div className="mb-4 p-3.5 rounded border border-[var(--warning-border)] rail-warning bg-[var(--warning-bg)] flex items-center justify-between gap-3">
@@ -590,6 +591,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </details>
 
+      {showBackupReminder && (
+        <div role="status" aria-live="polite" className="mb-3 flex items-center gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-forge-secondary">
+          <span className="flex-1">Пора скачать резервную копию тренировок в настройках.</span>
+          <button type="button" className="min-h-[44px] min-w-[44px] rounded" aria-label="Скрыть напоминание" onClick={() => onUpdateSettings({ ...settings, reminderDismissedAt: Date.now() })}>×</button>
+        </div>
+      )}
       <Suspense fallback={null}>
         {checkinTemplate && (
           <ReadinessCheckinModal
@@ -599,13 +606,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onChangeDayType={activeProgram?.alternateHeavyLight ? setManualDayType : undefined}
             heavyLightConfig={settings.heavyLightConfig}
             onClose={() => setCheckinTemplate(null)}
-            onConfirm={(readiness, chosenDayType) => {
-              onStartWorkout(checkinTemplate, readiness, chosenDayType, {
-                applyBreakIntro: breakDays != null ? applyBreakIntro : false
-              });
-              setManualDayType(null);
-              setCheckinTemplate(null);
-            }}
+            onConfirm={(readiness, chosenDayType) => launchWorkout(checkinTemplate, readiness, chosenDayType)}
           />
         )}
 
@@ -657,24 +658,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </Suspense>
 
-      {/* Dock: CTA sits in a column above reserved nav height; suppressed while active workout banner occupies bottom bar */}
-      {!overlayOpen && !hasActiveWorkout && (
-        <div
-          className="home-cta-dock fixed inset-x-0 z-[39] px-5 pointer-events-none"
-          style={{ bottom: 'calc(var(--bottom-nav-height, 5rem) + 0.5rem)' }}
-        >
-          <div className="max-w-lg md:max-w-[720px] mx-auto pointer-events-auto">
-            <button
-              type="button"
-              disabled={!nextTemplate}
-              onClick={() => nextTemplate && beginFlow(nextTemplate)}
-              className="w-full btn-accent py-4 text-base uppercase tracking-wide flex items-center justify-center gap-2 min-h-[56px]"
-            >
-              <Play className="w-5 h-5 fill-current" strokeWidth={1.75} aria-hidden="true" /> Начать тренировку
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

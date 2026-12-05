@@ -148,7 +148,7 @@ function seedStageOne() {
     { id: 'b', name: 'День B', description: '', exercises: [{ ...bench, minReps: 4, maxReps: 6 }] }
   ]));
   localStorage.setItem('ironforge_active_program_v1', JSON.stringify(program));
-  localStorage.setItem('ironforge_settings_v1', JSON.stringify({ activeProgram: program, focusModeDefault: false, soundEnabled: false, voiceEnabled: false }));
+  localStorage.setItem('ironforge_settings_v1', JSON.stringify({ activeProgram: program, soundEnabled: false, voiceEnabled: false }));
   localStorage.setItem('ironforge_history_v1', JSON.stringify(completed));
   localStorage.setItem('audit-seeded', '1');
 }
@@ -180,7 +180,16 @@ async function checkStageOne(page, url, width) {
   await page.navigate(url);
   await page.waitFor(() => document.body?.textContent.includes('Следующая тренировка'));
   await auditScreen(page, width, 'home');
-  await page.click('Ещё');
+  await page.run(() => {
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => { sessionStorage.setItem('test-install-prompt', 'shown'); },
+      userChoice: Promise.resolve({ outcome: 'accepted' })
+    }));
+  });
+  assert.equal(await page.run(() => document.body.textContent.includes('Установка приложения')), false);
+  await page.click('Настройки');
+  await page.click('Установить');
+  assert.equal(await page.run(() => sessionStorage.getItem('test-install-prompt')), 'shown');
   await page.click('Раздельные веса по дням');
   await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).separateTemplateWeights === true);
   const dimensions = await page.run(() => {
@@ -203,9 +212,7 @@ async function checkStageOne(page, url, width) {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await page.click('Начать тренировку');
-  await page.waitFor(() => Boolean(document.getElementById('readiness-title')));
-  const choice = await page.run(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе')).textContent.trim());
-  await page.click(choice);
+  assert.equal(await page.run(() => Boolean(document.getElementById('readiness-title'))), false);
   const active = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   assert.equal(active.cycleWeek, 2);
   assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'bench-press').targetWeight, 60);
@@ -265,7 +272,7 @@ async function checkStageTwo(page, url, width) {
 
 async function checkStageThree(page, width) {
   await page.click('Закрыть');
-  await page.click('Аналитика');
+  await page.click('Прогресс');
   await page.waitFor(() => document.getElementById('body-weight-title')?.textContent === 'Вес тела');
   await page.click('Удалить вес за 2026-12-01');
   await page.run(() => {
@@ -281,7 +288,7 @@ async function checkStageThree(page, width) {
   assert.equal(await page.run(() => document.getElementById('discomfort-journal-title').parentElement.textContent.includes('Вариант замены')), true);
   await page.click('Удалить вес за ' + record.date);
   await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries.length === 0);
-  await page.click('Главная');
+  await page.click('Сегодня');
   const summary = await page.waitFor(() => [...document.querySelectorAll('summary')]
     .find(node => node.textContent.includes('План, инструменты и журнал'))?.textContent.trim());
   await page.click(summary, 'summary');
@@ -302,7 +309,7 @@ async function checkStageThree(page, width) {
   await page.waitFor(() => !document.getElementById('settings-dialog-title'));
   await page.click('Закрыть');
   await page.waitFor(() => !document.getElementById('program-setup-title'));
-  await page.click('Начать тренировку');
+  await page.click('Учесть самочувствие');
   const choice = await page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
   await page.click(choice);
   await page.waitFor(() => document.body.textContent.includes('Цель RPE 8 · RIR 2'));
@@ -312,21 +319,42 @@ async function checkStageThree(page, width) {
 async function checkStageFour(page, width) {
   const active = () => page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   const initial = await active();
-  await page.click('Включить фокус-режим');
-  await page.waitFor(() => Boolean(document.getElementById('focus-set-title')));
-  await auditScreen(page, width, 'focus');
-  await page.click('Пробный подход выполнен');
-  await page.waitFor(() => Boolean(document.getElementById('rest-timer-title')));
-  await auditScreen(page, width, 'rest timer');
-  await page.click('Свернуть таймер отдыха');
-  await page.waitFor(() => Boolean(document.querySelector('[aria-label="Свёрнутый таймер отдыха"]')));
+  await page.click('Отметить пробный подход');
+  await page.waitFor(() => Boolean(document.querySelector('.rest-timer-compact')));
+  assert.equal(await page.run(() => Boolean(document.getElementById('focus-set-title'))), false);
   await auditScreen(page, width, 'compact rest timer');
   const deadline = await page.run(() => Number(sessionStorage.getItem('ironforge_rest_ends_at')));
   assert(deadline > Date.now());
-  await page.click('Изменить вес и повторения');
+
+  await page.click('Вес, подход 1', 'input');
+  await page.command('Input.insertText', { text: '61,25' });
   await page.click('Развернуть таймер отдыха');
+  await page.waitFor(() => Boolean(document.getElementById('rest-timer-title')));
+  assert.equal((await active()).exercises[0].sets.find(set => set.type === 'working').weight, 61.25);
   assert.equal(await page.run(() => Number(sessionStorage.getItem('ironforge_rest_ends_at'))), deadline);
+  await auditScreen(page, width, 'expanded rest timer');
+  await page.click('Свернуть таймер отдыха');
   await page.click('Пропустить отдых');
+  assert.equal(await page.run(() => Boolean(document.getElementById('focus-set-title'))), false);
+
+  await page.click('Повторения, подход 1', 'input');
+  await page.command('Input.insertText', { text: '9' });
+  await page.click('Отметить подход 1');
+  await page.waitFor(() => {
+    const set = JSON.parse(localStorage.getItem('ironforge_active_session_v1')).exercises[0].sets.find(item => item.type === 'working');
+    return set.completed && set.weight === 61.25 && set.reps === 9;
+  });
+  await page.click('Пропустить отдых');
+  await page.click('Снять отметку с подхода 1');
+  await page.click('Включить фокус-режим');
+  await page.waitFor(() => Boolean(document.getElementById('focus-set-title')));
+  await auditScreen(page, width, 'focus');
+  const footerIsReachable = await page.run(() =>
+    [...document.querySelectorAll('.focus-workout-footer button')].every(button => {
+      const {x, y, width, height} = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }));
+  assert.equal(footerIsReachable, true);
   await page.click('Как прошлый подход');
   await page.click('RPE 7');
   await page.click('Ввести Вес · кг вручную');
@@ -341,11 +369,19 @@ async function checkStageFour(page, width) {
     const state = JSON.parse(localStorage.getItem('ironforge_active_session_v1'));
     return state.exercises[0].sets.some(set => set.type === 'working' && set.completed && set.weight === 62.5 && set.rpe === 7);
   });
-  await page.click('Свернуть таймер отдыха');
   await page.click('Свернуть тренировку');
-  await page.click('Аналитика');
+  await page.click('История');
+  await page.waitFor(() => document.querySelector('.analytics-screen h1')?.textContent === 'История');
+  await auditScreen(page, width, 'history with minimized workout');
+  await page.click('Прогресс');
   await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
-  await page.click('Ещё');
+  await page.run(() => {
+    const select = document.querySelector('[aria-label="Упражнение для графика"]');
+    select.value = 'plank';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  assert.equal(await page.run(() => document.querySelector('[aria-label="Упражнение для графика"]').value), 'plank');
+  await page.click('Настройки');
   await page.click('Вступление в фокус-режиме');
   await page.click('Не спрашивать RPE');
   await page.click('Закрыть');
@@ -372,7 +408,7 @@ async function checkStageFour(page, width) {
 async function checkOfflineAndLegacy(page, width) {
   await page.click('Включить фокус-режим');
   await page.click('Подход выполнен');
-  await page.waitFor(() => Boolean(document.getElementById('rest-timer-title')));
+  await page.waitFor(() => Boolean(document.querySelector('.rest-timer-compact')));
   const savedWorkout = await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   const savedDeadline = await page.run(() => sessionStorage.getItem('ironforge_rest_ends_at'));
   await page.waitFor(async () => Boolean(await navigator.serviceWorker.ready));
@@ -384,7 +420,7 @@ async function checkOfflineAndLegacy(page, width) {
   const conditions = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
   await page.command('Network.emulateNetworkConditions', { ...conditions, offline: true });
   await page.command('Page.reload', {});
-  await page.waitFor(() => !navigator.onLine && Boolean(document.getElementById('rest-timer-title')));
+  await page.waitFor(() => !navigator.onLine && Boolean(document.querySelector('.rest-timer-compact')));
   assert.deepEqual(await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1'))), savedWorkout);
   assert.equal(await page.run(() => sessionStorage.getItem('ironforge_rest_ends_at')), savedDeadline);
   await page.click('Пропустить отдых');
@@ -392,14 +428,14 @@ async function checkOfflineAndLegacy(page, width) {
   await page.waitFor(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Интервал выполнен'));
   assert.equal(await page.run(() => document.body.textContent.includes('Готов, начать упражнение')), false);
   await page.click('Свернуть тренировку');
-  await page.click('Аналитика');
+  await page.click('Прогресс');
   await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
   await auditScreen(page, width, 'offline analytics');
   await page.command('Network.emulateNetworkConditions', { ...conditions, offline: false });
 
   const fixture = await readFile(new URL('../fixtures/pre-audit-v1.2.json', import.meta.url), 'utf8');
   const old = JSON.parse(fixture);
-  await page.click('Ещё');
+  await page.click('Настройки');
   await page.waitFor(() => Boolean(document.getElementById('settings-dialog-title')));
   await page.run(legacy => {
     const input = [...document.querySelectorAll('[role="dialog"] input[type="file"]')].at(-1);
@@ -414,10 +450,8 @@ async function checkOfflineAndLegacy(page, width) {
   const importedTemplates = await page.run(() => JSON.parse(localStorage.getItem('ironforge_templates_v1')));
   assert.deepEqual(loads(importedTemplates[0].exercises[0]), loads(old.templates[0].exercises[0]));
   await page.click('Закрыть');
-  await page.click('Главная');
+  await page.click('Сегодня');
   await page.click('Начать тренировку');
-  const readyButton = () => page.waitFor(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('В ресурсе'))?.textContent.trim());
-  await page.click(await readyButton());
   const started = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   assert.equal(started.dayType, 'heavy');
   assert.equal(started.exercises[0].targetWeight, old.templates[0].exercises[0].heavyWeight);
@@ -431,7 +465,6 @@ async function checkOfflineAndLegacy(page, width) {
   await cancelWorkout();
   await page.click('Лёгкая');
   await page.click('Начать тренировку');
-  await page.click(await readyButton());
   const light = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
   assert.equal(light.dayType, 'light');
   assert.equal(light.exercises[0].targetWeight, old.templates[0].exercises[0].lightWeight);

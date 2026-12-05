@@ -196,18 +196,17 @@ describe('Audit UI regressions', () => {
   });
 
   it('removes the last unfinished working set and clears advice after replacing an exercise', () => {
-    const workout = activeWorkout();
+    const workout = activeWorkout(true);
     const [ex] = workout.exercises();
     const [first, second, third] = ex.sets.filter(set => set.type === 'working');
     workout.setExercises([{ ...ex, sets: [first, second, { ...third, type: 'warmup' }] }]);
-    component(workout.render(), ActiveExerciseCard)!.onToggleComplete(0);
-    component(workout.render(), RpePickerModal)!.onConfirm(10);
+    component(workout.render(), FocusSetOverlay)!.onComplete(10);
     press(workout.render(), 'Убрать подход (1)');
     expect(workout.exercises()[0].sets.map(s => s.id)).toEqual([first.id, third.id]);
 
+    press(workout.rest(), 'Пропустить отдых');
     workout.setExercises([{ ...ex, sets: [first, second, third] }]);
-    component(workout.render(), ActiveExerciseCard)!.onToggleComplete(0);
-    component(workout.render(), RpePickerModal)!.onConfirm(10);
+    component(workout.render(), FocusSetOverlay)!.onComplete(10);
     component(workout.render(), ActiveExerciseCard)!.onOpenSwap();
     const swap = [...elements(workout.render())].find(node => typeof node.props.onSelectAlternative === 'function');
     (swap!.props.onSelectAlternative as (exercise: typeof EXERCISE_CATALOG[string]) => void)(EXERCISE_CATALOG['cable-glute-kickback']);
@@ -245,7 +244,8 @@ describe('Audit UI regressions', () => {
       component(view, ActiveExerciseCard)!.onToggleComplete(0);
     }
     expect(component(workout.render(), FocusSetOverlay)).toBeUndefined();
-    component(workout.render(), RpePickerModal)!.onSkip();
+    if (focusMode) component(workout.render(), RpePickerModal)!.onSkip();
+    expect(workout.exercises()[0].sets[0].completed).toBe(true);
     expect(component(workout.render(), FocusSetOverlay)).toBeUndefined();
     press(workout.rest(), 'Пропустить отдых');
     expect(Boolean(component(workout.render(), FocusSetOverlay))).toBe(focusMode);
@@ -282,11 +282,10 @@ describe('Audit UI regressions', () => {
   });
 
   it('portals auto-adjustment feedback above both the rest timer and focus overlay', () => {
-    const workout = activeWorkout();
+    const workout = activeWorkout(true);
     const [ex] = workout.exercises();
     workout.setExercises([{ ...ex, sets: ex.sets.filter(set => set.type === 'working') }]);
-    component(workout.render(), ActiveExerciseCard)!.onToggleComplete(0);
-    component(workout.render(), RpePickerModal)!.onConfirm(6);
+    component(workout.render(), FocusSetOverlay)!.onComplete(6);
     const tree = workout.render() as Element;
     const toast = [...elements(tree)].find(node => node.props.role === 'status' && getText(node.props.children).includes('Следующий:'));
     expect(toast).toBeDefined();
@@ -294,6 +293,7 @@ describe('Audit UI regressions', () => {
       child && typeof child === 'object' && 'containerInfo' in child && child.containerInfo === document.body
     ) as { children: Element };
     expect(portal.children).toBe(toast);
+    press(workout.rest(), 'Развернуть таймер отдыха');
     const rest = workout.rest();
     const current = workout.exercises()[0];
     const focus = mount(() => FocusSetOverlay({

@@ -1,11 +1,17 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Home, BarChart2, Settings, ArrowUpRight } from 'lucide-react';
+import { Home, BarChart2, History, ArrowUpRight } from 'lucide-react';
 import { cn } from '../utils/cn';
+import type { AppTab } from '../hooks/useWorkoutSession';
+
+const tabs = [
+  { id: 'home', label: 'Сегодня', Icon: Home },
+  { id: 'history', label: 'История', Icon: History },
+  { id: 'analytics', label: 'Прогресс', Icon: BarChart2 }
+] satisfies { id: AppTab; label: string; Icon: typeof Home }[];
 
 interface NavigationProps {
-  activeTab: 'home' | 'analytics';
-  onSelectTab: (tab: 'home' | 'analytics') => void;
-  onOpenSettings: () => void;
+  activeTab: AppTab;
+  onSelectTab: (tab: AppTab) => void;
   hasActiveWorkout: boolean;
   onReturnToActiveWorkout: () => void;
 }
@@ -13,7 +19,6 @@ interface NavigationProps {
 export const Navigation: React.FC<NavigationProps> = ({
   activeTab,
   onSelectTab,
-  onOpenSettings,
   hasActiveWorkout,
   onReturnToActiveWorkout
 }) => {
@@ -40,16 +45,16 @@ export const Navigation: React.FC<NavigationProps> = ({
     <nav
       ref={navRef}
       aria-label="Основная навигация"
-      className="fixed bottom-0 inset-x-0 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:w-[720px] z-40 bg-forge-base border-t-2 border-[var(--border-strong)] px-3 pt-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="app-navigation"
     >
       {hasActiveWorkout && (
         <div className="max-w-md mx-auto pt-2 pb-1.5">
           <button
             type="button"
             onClick={onReturnToActiveWorkout}
-            className="w-full flex items-center justify-between gap-2 btn-accent px-3.5 py-2.5 text-xs uppercase tracking-wider min-h-[44px]"
+            className="w-full flex items-center justify-between gap-2 btn-accent px-3.5 py-2.5 text-sm min-h-[48px]"
           >
-            <span className="flex items-center gap-2 font-mono font-bold">
+            <span className="flex items-center gap-2 font-bold">
               <span className="inline-block h-2 w-2 bg-accent-ink rounded-sm" aria-hidden="true" />
               <span>Активная тренировка · Вернуться</span>
             </span>
@@ -59,44 +64,13 @@ export const Navigation: React.FC<NavigationProps> = ({
       )}
 
       <div className="max-w-md mx-auto grid grid-cols-3 gap-1">
-        <button
-          type="button"
-          onClick={() => onSelectTab('home')}
-          aria-current={activeTab === 'home' ? 'page' : undefined}
-          className={cn(
-            'flex flex-col items-center justify-center gap-1 pt-2.5 pb-1.5 px-2 min-h-[50px] border-t-2 transition-colors',
-            activeTab === 'home'
-              ? 'text-accent border-t-accent border-x border-x-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold'
-              : 'text-muted border-t-transparent hover:text-forge-text'
-          )}
-        >
-          <Home className="w-5 h-5" strokeWidth={activeTab === 'home' ? 2.1 : 1.75} aria-hidden="true" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em]">Главная</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectTab('analytics')}
-          aria-current={activeTab === 'analytics' ? 'page' : undefined}
-          className={cn(
-            'flex flex-col items-center justify-center gap-1 pt-2.5 pb-1.5 px-2 min-h-[50px] border-t-2 transition-colors',
-            activeTab === 'analytics'
-              ? 'text-accent border-t-accent border-x border-x-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold'
-              : 'text-muted border-t-transparent hover:text-forge-text'
-          )}
-        >
-          <BarChart2 className="w-5 h-5" strokeWidth={activeTab === 'analytics' ? 2.1 : 1.75} aria-hidden="true" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em]">Аналитика</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="flex flex-col items-center justify-center gap-1 pt-2.5 pb-1.5 px-2 text-muted hover:text-forge-text border-t-2 border-t-transparent min-h-[50px] transition-colors"
-        >
-          <Settings className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em]">Ещё</span>
-        </button>
+        {tabs.map(({ id, label, Icon }) => (
+          <button type="button" className={cn('app-nav-tab', activeTab === id && 'app-nav-current')}
+            onClick={() => onSelectTab(id)} aria-current={activeTab === id ? 'page' : undefined} key={id}>
+            <Icon className="h-5 w-5" strokeWidth={activeTab === id ? 2.2 : 1.75} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
     </nav>
   );

@@ -57,7 +57,7 @@ import {
   type CalibrationInput
 } from '../utils/calibration';
 
-export type AppTab = 'home' | 'analytics';
+export type AppTab = 'home' | 'history' | 'analytics';
 
 export function buildActiveExercises(
   template: WorkoutTemplate,
@@ -348,7 +348,6 @@ export function useWorkoutSession() {
     const nextSettings = {
       ...storageService.getSettings(),
       gymProfile: gym,
-      focusModeDefault: true as const,
       activeProgram: program
     };
     storageService.saveSettings(nextSettings);

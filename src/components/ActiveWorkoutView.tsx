@@ -141,7 +141,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   const [viewingTechniqueEx, setViewingTechniqueEx] = useState<ActiveExerciseSession | null>(null);
   const [swappingExIndex, setSwappingExIndex] = useState<number | null>(null);
   const [isAddingExercise, setIsAddingExercise] = useState(false);
-  const [focusMode, setFocusMode] = useState(settings.focusModeDefault !== false);
+  const [focusMode, setFocusMode] = useState(Boolean(settings.focusModeDefault));
   const [forcedFocus, setForcedFocus] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const [expandedExIdx, setExpandedExIdx] = useState(-1);
   const [introducedExercises, setIntroducedExercises] = useState<Set<string>>(() => new Set());
@@ -278,14 +278,14 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     onTriggerRestTimer(restTime, nextUp);
   };
 
-  const toggleSetComplete = (exIdx: number, setIdx: number, rpe?: number, edits?: FocusSetEdits) => {
+  const toggleSetComplete = (exIdx: number, setIdx: number, rpe?: number, edits?: FocusSetEdits, fromList = false) => {
     const source = edits && Object.keys(edits).length ? patchSet(exercises, exIdx, setIdx, set => applyFocusSetEdits(set, edits)) : exercises;
     const targetSet = source[exIdx].sets[setIdx];
     if (targetSet.completed) {
       onUpdateExercises(patchSet(exercises, exIdx, setIdx, s => ({ ...s, completed: false })));
       return;
     }
-    if (!shouldPromptForSetRpe(targetSet, settings.skipRpePrompt, rpe)) {
+    if ((fromList && workoutMode !== 'calibration') || !shouldPromptForSetRpe(targetSet, settings.skipRpePrompt, rpe)) {
       completeSetWithRpe(exIdx, setIdx, rpe, source);
       return;
     }
@@ -873,9 +873,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
       onWeightDelta={(setIdx, delta) => updateSetWeight(exIdx, setIdx, delta)}
       onRepsDelta={(setIdx, delta) => updateSetReps(exIdx, setIdx, delta)}
       onDurationDelta={(setIdx, delta) => updateSetDuration(exIdx, setIdx, delta)}
-      onToggleComplete={(setIdx) => toggleSetComplete(exIdx, setIdx)}
-      onStartFocus={(setIdx) => openFocusForSet(exIdx, setIdx)}
-      focusSetIdx={focusMode && focusTarget?.exIdx === exIdx ? focusTarget.setIdx : null}
+      onToggleComplete={(setIdx) => toggleSetComplete(exIdx, setIdx, undefined, undefined, true)}
+      focusSetIdx={focusTarget?.exIdx === exIdx ? focusTarget.setIdx : null}
       onAddSet={() => addSet(exIdx)}
       onAddWarmup={() => addWarmupSet(exIdx)}
       onRemoveLastSet={() => removeSet(exIdx, ex.sets.length - 1)}
@@ -893,8 +892,8 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   );
 
   return (
-    <div hidden={!isVisible} className="min-h-[100dvh] bg-forge-base pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-forge-text">
-      <div className="sticky top-0 z-40 bg-forge-base border-b-2 border-[var(--border-strong)]">
+    <div hidden={!isVisible} className={cn('active-workout-shell min-h-[100dvh] bg-forge-base text-forge-text', isRestTimerOpen && 'active-workout-with-rest')}>
+      <div className="sticky top-0 z-40 bg-forge-base border-b border-[var(--border-subtle)]">
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 flex items-center gap-3">
             <div className="relative shrink-0">
@@ -905,7 +904,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="font-display font-bold text-base sm:text-lg uppercase tracking-tight leading-tight">
+                <h1 className="font-bold text-lg tracking-tight leading-tight">
                   {workoutName}
                 </h1>
                 {workoutMode === 'calibration' && (
@@ -918,7 +917,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
               <div className="flex items-center gap-1.5 text-xs mt-1 tabular-nums flex-wrap">
                 <WorkoutElapsedBadge startTime={startTime} />
                 <span className="surface-inset px-1.5 py-0.5 font-mono text-accent font-bold">
-                  Сеты {progress.completed}/{progress.total}
+                  {progress.completed}/{progress.total} подходов
                 </span>
               </div>
             </div>
@@ -1056,18 +1055,17 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </button>
       </div>
 
-      {/* Sticky bottom CTAs — Navigation hidden during active workout; pad for safe-area only */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--border-strong)] bg-forge-base px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="active-workout-dock">
         <div className="max-w-2xl mx-auto flex items-center gap-2">
           {focusTarget && (
             <button
               type="button"
               onClick={() => openFocusForSet(focusTarget.exIdx, focusTarget.setIdx)}
-              className="flex-1 min-w-0 min-h-[52px] px-3 btn-accent text-left flex items-center gap-2.5"
+              className="flex-1 min-w-0 min-h-[52px] px-3 btn-secondary text-left flex items-center gap-2.5"
             >
               <Focus className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block text-xs uppercase tracking-wider font-black">Начать сет</span>
+                <span className="block text-sm font-bold">Фокус-режим</span>
                 <span className="block text-[11px] font-medium truncate opacity-90">
                   {exercises[focusTarget.exIdx].name}
                 </span>

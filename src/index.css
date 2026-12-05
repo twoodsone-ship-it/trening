@@ -3,28 +3,26 @@
 @tailwind utilities;
 
 :root {
-  /* Backgrounds: warm forge iron */
-  --bg-base: #0E0E0C;
-  --bg-surface: #161613;
-  --bg-surface-elevated: #1F1E1A;
-  --bg-surface-inset: #11110F;
+  --bg-base: #0E0E10;
+  --bg-surface: #18181C;
+  --bg-surface-elevated: #202025;
+  --bg-surface-inset: #111114;
 
-  /* Text: warm off-white & ash */
-  --text-primary: #F2EFE9;
-  --text-secondary: #C8C3B8;
-  --text-muted: #948F84;
+  --text-primary: #F4F4F5;
+  --text-secondary: #C4C4CC;
+  --text-muted: #9B9BA6;
 
   /* Borders (border-strong >= 3.1:1 non-text contrast on elevated surfaces) */
-  --border-subtle: #2B2A24;
-  --border-strong: #6E6B60;
+  --border-subtle: #333339;
+  --border-strong: #727278;
   --border-width: 1px;
   --border-width-strong: 2px;
-  --grid-rule: #23221D;
+  --grid-rule: #27272D;
 
   /* Primary accent: molten metal orange */
   --accent: #FF5A1F;
   --accent-hover: #FF6E38;
-  --accent-ink: #0E0E0C;
+  --accent-ink: var(--bg-base);
   --accent-surface: #25150E;
   --accent-border: #FF5A1F;
 
@@ -62,10 +60,9 @@
   --z-focus: 80;
   --z-alert: 90;
 
-  /* Industrial radii (2px - 4px) */
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
   /* Spacing scale */
   --space-1: 4px;
@@ -82,7 +79,7 @@
 
   /* Local typography */
   --font-sans: 'IBM Plex Sans', sans-serif;
-  --font-display: 'Oswald', 'JetBrains Mono', sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Semantic aliases */
@@ -158,11 +155,6 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-@media (max-height: 500px) {
-  .home-cta-dock { position: static; padding-inline: 0; margin-top: 1rem; }
-  .home-view-shell { padding-bottom: 1.5rem !important; }
 }
 
 @layer components {
@@ -358,6 +350,231 @@
 }
 
 ::-webkit-scrollbar { width: 5px; height: 5px; }
+/* Mobile navigation and workout controls */
+.ironforge-app {
+  --workout-dock-height: calc(68px + max(8px, env(safe-area-inset-bottom)));
+  --compact-rest-height: 60px;
+  --minimized-rest-space: 0px;
+}
+.app-with-minimized-rest { --minimized-rest-space: calc(var(--compact-rest-height) + 12px); }
+
+.home-view-shell,
+.analytics-screen {
+  padding-bottom: calc(var(--bottom-nav-height, 64px) + var(--minimized-rest-space) + 20px);
+}
+.screen-title {
+  color: var(--text-primary);
+  font-size: clamp(2rem, 8vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  margin-top: 2px;
+}
+.screen-settings {
+  display: grid;
+  width: 48px;
+  min-height: 48px;
+  place-items: center;
+  flex: none;
+}
+.screen-select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  color: var(--text-primary);
+  background: var(--bg-surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.today-stat {
+  padding: 7px 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+.today-stat .forge-section-label,
+.home-view-shell .forge-section-label {
+  font: 600 12px var(--font-sans);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.today-stat svg { display: none; }
+
+.app-navigation {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  padding: 3px 12px max(5px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+}
+.app-nav-tab {
+  min-height: 52px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.app-nav-current {
+  color: var(--accent);
+  background: var(--accent-surface);
+  font-weight: 700;
+}
+
+.active-workout-shell {
+  padding-bottom: calc(var(--workout-dock-height) + 16px);
+  --active-rest-space: 0px;
+}
+.active-workout-with-rest {
+  --active-rest-space: calc(var(--compact-rest-height) + 12px);
+  padding-bottom: calc(var(--workout-dock-height) + var(--active-rest-space) + 16px);
+}
+.active-workout-shell :is(input, button) {
+  scroll-margin-block: 84px calc(var(--workout-dock-height) + var(--active-rest-space) + 12px);
+}
+.active-workout-dock {
+  background: var(--bg-base);
+  border-top: 1px solid var(--border-subtle);
+  bottom: 0;
+  inset-inline: 0;
+  min-height: var(--workout-dock-height);
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 40;
+}
+.workout-exercise { border-radius: var(--radius-lg); }
+.workout-set-grid {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) repeat(3, minmax(48px, .7fr));
+  gap: 4px;
+  align-items: center;
+  text-align: center;
+}
+.workout-set-heading {
+  padding-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.workout-set-entry {
+  padding: 3px 0;
+  border-radius: var(--radius-md);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.workout-set-next { background: var(--bg-surface); }
+.workout-set-done { background: var(--success-bg); }
+.workout-set-number,
+.workout-set-previous,
+.workout-set-input,
+.workout-set-check {
+  border-radius: var(--radius-md);
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.workout-set-number,
+.workout-set-previous {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.workout-set-warmup { color: var(--warning-text); }
+.workout-set-previous {
+  display: grid;
+  place-items: center;
+  overflow-wrap: anywhere;
+}
+.workout-set-input {
+  background: var(--bg-surface-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 600;
+  padding: 0 2px;
+  text-align: center;
+}
+.workout-set-check {
+  display: grid;
+  place-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+.workout-set-next .workout-set-check {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.workout-set-done .workout-set-check {
+  color: var(--success-text);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+.workout-set-effort {
+  margin: 4px 0 1px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.exercise-tools summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 48px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.exercise-tools[open] summary svg { transform: rotate(180deg); }
+
+.rest-timer-compact {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(var(--workout-dock-height) + 8px);
+  inset-inline: 12px;
+  max-width: 42rem;
+  margin-inline: auto;
+  min-height: var(--compact-rest-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 6px;
+  overflow: hidden;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+.rest-timer-minimized-workout { bottom: calc(var(--bottom-nav-height, 64px) + 8px); }
+.rest-timer-value {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  min-width: 0;
+  gap: 6px;
+  padding-inline: 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.rest-timer-track {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--border-subtle);
+}
+
+.focus-workout-footer {
+  flex: none;
+  padding: 8px 16px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+}
+.focus-workout-footer [aria-label="Быстрый выбор RPE"] { padding: 2px 6px 6px; }
+
 ::-webkit-scrollbar-track { background: var(--bg-base); }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: var(--radius-sm); }
 

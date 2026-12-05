@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Plus, Minus, Minimize2, Maximize2, X } from 'lucide-react';
+import { Play, Pause, Plus, Minus, Minimize2, Maximize2, Timer } from 'lucide-react';
 import { soundService } from '../services/audioService';
 import { restTimerStorage } from '../utils/restTimerStorage';
 import { cn } from '../utils/cn';
@@ -63,7 +63,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   const [timeLeft, setTimeLeft] = useState(initialSeconds);
   const [isRunning, setIsRunning] = useState(true);
   const [done, setDone] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
 
   const targetEndTimeRef = useRef<number>(Date.now() + initialSeconds * 1000);
   const lastBeepSecondsRef = useRef<number>(-1);
@@ -96,7 +96,7 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   // Start / restart when opened
   useEffect(() => {
     if (!isOpen) {
-      setCompact(false);
+      setCompact(true);
       return;
     }
     const endsAt = deadline ?? Date.now() + initialSeconds * 1000;
@@ -211,15 +211,20 @@ export const RestTimer: React.FC<RestTimerProps> = ({
   if (compact || forceCompact) {
     return (
       <aside aria-label="Свёрнутый таймер отдыха"
-        className="fixed bottom-[max(calc(6rem+env(safe-area-inset-bottom)),calc(var(--bottom-nav-height,0px)+0.75rem))] right-3 z-[60] flex items-center gap-1 surface-panel p-1.5 border-2 border-[var(--border-strong)]">
+        className={cn('rest-timer-compact', forceCompact && 'rest-timer-minimized-workout')}>
         <button type="button" aria-label="Развернуть таймер отдыха" onClick={() => setCompact(false)} disabled={forceCompact}
-          className="btn-secondary min-w-[44px] min-h-[44px] px-2 flex items-center gap-1.5 font-mono tabular-nums">
-          <Maximize2 className="w-4 h-4" aria-hidden="true" /> {formattedTime}
+          className="rest-timer-value">
+          <Timer className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+          <span>{isRunning ? 'Отдых' : 'Пауза'}</span>
+          <strong className="text-xl tabular-nums">{formattedTime}</strong>
+          {!forceCompact && <Maximize2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
         </button>
-        <button type="button" aria-label="Пропустить отдых" onClick={goToSet}
-          className="btn-secondary min-w-[44px] min-h-[44px] flex items-center justify-center">
-          <X className="w-4 h-4" aria-hidden="true" />
+        <button type="button" onClick={goToSet} className="btn-secondary min-h-[48px] px-3 text-xs">
+          Пропустить отдых
         </button>
+        <div className="rest-timer-track" aria-hidden="true">
+          <div className="h-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, 100 - progressPercent))}%` }} />
+        </div>
       </aside>
     );
   }

@@ -16,7 +16,7 @@ import type { AppSettings, CompletedWorkout } from '../src/types';
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 
 describe('Industrial Forge UI compliance', () => {
-  it('defines centralized warm forge tokens and local fonts without Inter or system defaults', () => {
+  it('defines the updated dark palette, card radii and local fonts', () => {
     const nodeProcess = (globalThis as unknown as {
       process?: { getBuiltinModule?: (id: string) => { readFileSync: (p: string, e: string) => string } };
     }).process;
@@ -28,24 +28,23 @@ describe('Industrial Forge UI compliance', () => {
     const mainTsx = fsMod!.readFileSync('src/main.tsx', 'utf8');
     const html = fsMod!.readFileSync('index.html', 'utf8');
 
-    expect(css).toContain('--bg-base: #0E0E0C');
+    expect(css).toContain('--bg-base: #0E0E10');
     expect(css).toContain('--accent: #FF5A1F');
-    expect(css).toContain('--radius-sm: 2px');
-    expect(css).toContain('--radius-lg: 4px');
+    expect(css).toContain('--radius-sm: 6px');
+    expect(css).toContain('--radius-lg: 12px');
     expect(css).not.toMatch(/\bInter\b/);
     expect(css).not.toContain('system-ui');
     expect(css).not.toContain('#c8f542');
 
-    expect(tw).toContain('Oswald');
+    expect(tw).toContain('var(--font-display)');
     expect(tw).toContain('IBM Plex Sans');
     expect(tw).toContain('JetBrains Mono');
     expect(tw).not.toContain('Manrope');
     expect(tw).not.toContain('system-ui');
 
-    expect(mainTsx).toContain('@fontsource/oswald');
     expect(mainTsx).toContain('@fontsource/ibm-plex-sans');
     expect(mainTsx).toContain('@fontsource/jetbrains-mono');
-    expect(html).toContain('content="#0E0E0C"');
+    expect(html).toContain('content="#0E0E10');
   });
 
   it('strips emojis from progression badge and analysis strings via cleanBadgeText', () => {

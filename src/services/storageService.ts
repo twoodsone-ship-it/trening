@@ -101,7 +101,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   vibrationEnabled: true,
   voiceEnabled: true,
   audioDuckingEnabled: true,
-  focusModeDefault: true,
+  focusModeDefault: false,
   focusIntroEnabled: true,
   skipRpePrompt: false,
   defaultRestSeconds: 90,

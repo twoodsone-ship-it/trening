@@ -216,10 +216,10 @@ export const RestTimer: React.FC<RestTimerProps> = ({
           className="rest-timer-value">
           <Timer className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
           <span>{isRunning ? 'Отдых' : 'Пауза'}</span>
-          <strong className="text-xl tabular-nums">{formattedTime}</strong>
+          <strong>{formattedTime}</strong>
           {!forceCompact && <Maximize2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
         </button>
-        <button type="button" onClick={goToSet} className="btn-secondary min-h-[48px] px-3 text-xs">
+        <button type="button" onClick={goToSet} className="btn-ghost min-h-[48px] px-3 text-sm">
           Пропустить отдых
         </button>
         <div className="rest-timer-track" aria-hidden="true">

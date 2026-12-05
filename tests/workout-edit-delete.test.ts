@@ -589,7 +589,7 @@ describe('F2a UI rendering', () => {
   it('renders history list with delete buttons and handles empty state', () => {
     const html = renderToString(React.createElement(AnalyticsView, { history: [], templates: [] }));
     expect(html).toContain('История тренировок');
-    expect(html).toContain('Журнал пуст');
+    expect(html).toContain('Завершённые тренировки появятся здесь.');
   });
 
   it('renders workout card with delete action in expanded state', () => {
@@ -619,7 +619,7 @@ describe('F2a UI rendering', () => {
 
     const html = renderToString(React.createElement(AnalyticsView, { history: [workout], templates: [], initialExpandedWorkoutId: workout.id }));
     expect(html).toContain('День рук');
-    expect(html).toContain('1500');
+    expect(html).toContain(`${workout.totalVolumeKg.toLocaleString('ru-RU')} кг`);
     expect(html).toContain('Удалить');
   });
 });

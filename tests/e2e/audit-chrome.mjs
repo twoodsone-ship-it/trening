@@ -180,6 +180,13 @@ async function checkStageOne(page, url, width) {
   await page.navigate(url);
   await page.waitFor(() => document.body?.textContent.includes('Следующая тренировка'));
   await auditScreen(page, width, 'home');
+  await page.command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await page.command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await page.run(() =>
+    document.activeElement?.getAttribute('aria-label') === 'Настройки' &&
+    document.activeElement.matches(':focus-visible') &&
+    getComputedStyle(document.activeElement).outlineStyle !== 'none'
+  ), true);
   await page.run(() => {
     window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
       prompt: async () => { sessionStorage.setItem('test-install-prompt', 'shown'); },
@@ -431,6 +438,11 @@ async function checkOfflineAndLegacy(page, width) {
   await page.click('Прогресс');
   await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
   await auditScreen(page, width, 'offline analytics');
+  await page.click('Сегодня');
+  await page.waitFor(() => {
+    const photo = document.querySelector('.next-workout-photo');
+    return photo instanceof HTMLImageElement && photo.complete && photo.naturalWidth > 0;
+  });
   await page.command('Network.emulateNetworkConditions', { ...conditions, offline: false });
 
   const fixture = await readFile(new URL('../fixtures/pre-audit-v1.2.json', import.meta.url), 'utf8');

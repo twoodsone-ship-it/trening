@@ -27,7 +27,6 @@ import { resolveAutoCoachNote } from '../utils/workoutNotes';
 import { DayTypeBadge } from './DayTypeBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ActiveExerciseCard } from './workout/ActiveExerciseCard';
-import { WorkoutProgressRing } from './workout/WorkoutProgressRing';
 import { RpePickerModal } from './RpePickerModal';
 import { FocusSetOverlay } from './FocusSetOverlay';
 import { isWarmupSet, nextSetType, renumberSets, workoutProgress, previousSetFor } from '../utils/workoutHelpers';
@@ -110,8 +109,8 @@ const WorkoutElapsedBadge: React.FC<{ startTime: number }> = ({ startTime }) => 
   }, [startTime]);
 
   return (
-    <span className="surface-inset px-1.5 py-0.5 flex items-center gap-1 font-mono text-forge-secondary">
-      <Clock className="w-3 h-3 text-accent" strokeWidth={1.75} aria-hidden="true" /> {elapsedMinutes} мин
+    <span className="inline-flex items-center gap-1">
+      <Clock className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" /> {elapsedMinutes} мин
     </span>
   );
 };
@@ -893,33 +892,15 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
 
   return (
     <div hidden={!isVisible} className={cn('active-workout-shell min-h-[100dvh] bg-forge-base text-forge-text', isRestTimerOpen && 'active-workout-with-rest')}>
-      <div className="sticky top-0 z-40 bg-forge-base border-b border-[var(--border-subtle)]">
-        <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 flex items-center gap-3">
-            <div className="relative shrink-0">
-              <WorkoutProgressRing percent={progress.percent} />
-              <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold font-mono tabular-nums text-accent">
-                {progress.percent}%
-              </span>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="font-bold text-lg tracking-tight leading-tight">
-                  {workoutName}
-                </h1>
-                {workoutMode === 'calibration' && (
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-[3px] bg-[var(--calibration-bg)] text-[var(--calibration-text)] border border-[var(--calibration-border)] shrink-0">
-                    Калибровка
-                  </span>
-                )}
-                {dayType && <DayTypeBadge dayType={dayType} />}
-              </div>
-              <div className="flex items-center gap-1.5 text-xs mt-1 tabular-nums flex-wrap">
-                <WorkoutElapsedBadge startTime={startTime} />
-                <span className="surface-inset px-1.5 py-0.5 font-mono text-accent font-bold">
-                  {progress.completed}/{progress.total} подходов
-                </span>
-              </div>
+      <header className="session-header">
+        <div className="session-header-inner">
+          <div className="session-heading">
+            <h1>{workoutName}</h1>
+            <div className="session-meta">
+              <WorkoutElapsedBadge startTime={startTime} />
+              <span>{progress.completed}/{progress.total} подходов</span>
+              {workoutMode === 'calibration' && <span className="text-[var(--calibration-text)]">Калибровка</span>}
+              {dayType && <DayTypeBadge dayType={dayType} />}
             </div>
           </div>
 
@@ -930,26 +911,26 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
               aria-label={focusMode ? 'Выключить фокус-режим' : 'Включить фокус-режим'}
               aria-pressed={focusMode}
               className={cn(
-                'p-2.5 rounded border transition-colors min-h-[48px] min-w-[48px] flex items-center justify-center',
-                focusMode ? 'btn-accent' : 'btn-secondary text-muted'
+                'session-icon',
+                focusMode ? 'btn-secondary text-accent' : 'btn-ghost'
               )}
               title="Фокус-режим"
             >
               <Focus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
             {onMinimizeWorkout && <button type="button" onClick={onMinimizeWorkout} aria-label="Свернуть тренировку"
-              className="min-h-[48px] min-w-[48px] btn-secondary flex items-center justify-center">
+              className="session-icon btn-ghost">
               <Minimize2 className="w-4 h-4" aria-hidden="true" />
             </button>}
           </div>
         </div>
-        <div className="h-[3px] w-full bg-[var(--bg-surface-inset)]" aria-hidden="true">
+        <div className="session-progress" role="progressbar" aria-label="Подходы выполнены" aria-valuenow={progress.percent}>
           <div
             className="h-full bg-accent transition-[width] duration-300"
             style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
           />
         </div>
-      </div>
+      </header>
 
       {workoutMode === 'calibration' && (
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
@@ -1007,7 +988,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </div>
       )}
 
-      <div className="max-w-2xl mx-auto p-3 sm:p-4 space-y-3">
+      <div className="session-exercises">
         {indexedBlocks.map((block, blockIdx) => {
           if (block.kind === 'single') {
             const exIdx = block.exIdx;
@@ -1018,7 +999,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleSupersetPair(exIdx)}
-                    className="w-full min-h-[44px] text-xs font-semibold text-accent border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded py-1.5 flex items-center justify-center gap-1.5"
+                    className="session-superset btn-ghost"
                   >
                     <Link2 className="w-3.5 h-3.5" strokeWidth={1.75} /> Суперсет со следующим
                   </button>
@@ -1077,7 +1058,7 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
             onClick={handleFinish}
             className={cn(
               'min-h-[52px] rounded text-sm font-bold flex items-center justify-center gap-1.5 px-4',
-              focusTarget ? 'btn-secondary shrink-0' : 'flex-1 btn-accent'
+              focusTarget ? 'btn-ghost shrink-0' : 'flex-1 btn-accent'
             )}
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Завершить

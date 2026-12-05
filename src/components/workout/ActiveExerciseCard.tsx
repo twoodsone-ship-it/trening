@@ -38,14 +38,6 @@ interface ActiveExerciseCardProps {
   }[];
 }
 
-const badgeStyles: Record<string, string> = {
-  emerald: 'bg-[var(--accent-surface)] border-[var(--accent-border)] text-accent',
-  amber: 'bg-[var(--warning-bg)] border-[var(--warning-border)] text-[var(--warning-text)]',
-  purple: 'bg-[var(--calibration-bg)] border-[var(--calibration-border)] text-[var(--calibration-text)]',
-  red: 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger-text)]',
-  blue: 'bg-[var(--bg-surface-inset)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-};
-
 export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(({
   exercise: ex,
   expanded,
@@ -71,7 +63,6 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   const [showChart, setShowChart] = useState(false);
   const [discomfortMenuOpen, setDiscomfortMenuOpen] = useState(false);
   const completedCount = ex.sets.filter(s => s.completed).length;
-  const badgeClass = badgeStyles[ex.recommendation.badgeColor] || badgeStyles.blue;
   const durationLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const targetSummary = ex.trackingMode === 'duration'
     ? `${durationLabel(ex.defaultDurationSeconds || 60)} · ${ex.targetSets} ${pluralize(ex.targetSets, ['подход', 'подхода', 'подходов'])}`
@@ -92,62 +83,27 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
   const weightLabel = ex.isCounterweight ? 'Помощь' : ex.equipment === 'bodyweight' ? '+ кг' : ex.unilateral ? 'кг/ст.' : 'кг';
   const allCompleted = ex.sets.length > 0 && completedCount === ex.sets.length;
   const warmupSets = ex.sets.filter(set => set.type === 'warmup' || set.isWarmup);
-  const pct = ex.sets.length > 0 ? Math.round((completedCount / ex.sets.length) * 100) : 0;
-
   return (
-    <div
-      className={cn(
-        'workout-exercise transition-colors overflow-hidden',
-        expanded
-          ? 'surface-card'
-          : allCompleted
-            ? 'surface-inset'
-            : 'surface-panel'
-      )}
-    >
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        aria-expanded={expanded}
-        className="w-full text-left p-4 min-h-[64px] flex items-center justify-between gap-3 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-forge-secondary">{muscleCategoryLabel(ex.category)}</span>
-            {allCompleted ? (
-              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--success-bg)] text-[var(--success-text)] border border-[var(--success-border)]">
-                Готово {completedCount}/{ex.sets.length}
-              </span>
-            ) : (
-              <span className="text-xs font-mono tabular-nums text-muted">{completedCount}/{ex.sets.length} готово</span>
-            )}
-          </div>
-          <h2 className="font-bold text-lg text-forge-text mt-0.5 leading-snug">{ex.name}</h2>
-          {!expanded && (
-            <p className="text-xs text-muted mt-1 font-mono tabular-nums">
-              {targetSummary}
-              {previousSummary && (
-                <span className="text-[var(--text-secondary)]"> · прошлый {previousSummary}</span>
-              )}
-            </p>
-          )}
-        </div>
-        <ChevronDown strokeWidth={1.75} className={cn('w-5 h-5 text-muted transition shrink-0', expanded && 'rotate-180 text-accent')} aria-hidden="true" />
+    <article className={cn('workout-exercise', expanded && 'workout-exercise-expanded')}>
+      <button type="button" onClick={onToggleExpand} aria-expanded={expanded} className="workout-exercise-header">
+        <span className="workout-exercise-title">
+          <span>{ex.name}</span>
+          <span className="workout-exercise-caption">
+            {muscleCategoryLabel(ex.category)}
+            {!expanded && ` · ${targetSummary}${previousSummary ? ` · прошлый ${previousSummary}` : ''}`}
+          </span>
+        </span>
+        <span className={cn('workout-exercise-count', allCompleted && 'text-[var(--success-text)]')}>
+          {completedCount}/{ex.sets.length}
+        </span>
+        <ChevronDown strokeWidth={1.75} className={cn('w-5 h-5 text-muted shrink-0', expanded && 'rotate-180')} aria-hidden="true" />
       </button>
-      {ex.sets.length > 0 && (
-        <div className="h-[2px] w-full bg-[var(--bg-surface-inset)]" aria-hidden="true">
-          <div
-            className={cn('h-full transition-[width] duration-200', allCompleted ? 'bg-[var(--success-border)]' : 'bg-accent')}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      )}
 
       {expanded && (
-        <div className="px-3 sm:px-4 pb-3 space-y-2 border-t border-[var(--border-subtle)] pt-2">
+        <div className="workout-exercise-content">
           <div className="flex items-center justify-between gap-2 text-xs text-forge-secondary">
             <p>{targetSummary}</p>
-            <span className={cn('rounded px-2 py-1 border font-medium text-right', badgeClass)}>{cleanBadgeText(ex.recommendation.badgeText)}</span>
+            <span className="workout-exercise-plan">{cleanBadgeText(ex.recommendation.badgeText)}</span>
           </div>
           <div className="space-y-1">
             <div className="workout-set-grid workout-set-heading" aria-hidden="true">
@@ -323,15 +279,15 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
               <button
                 type="button"
                 onClick={onAddSet}
-                className="min-h-[44px] text-xs font-semibold text-accent px-3 py-2 rounded bg-[var(--accent-surface)] border border-accent flex items-center gap-1"
+                className="workout-row-action btn-secondary"
               >
-                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> Сет
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> Подход
               </button>
               {!(ex.equipment === 'bodyweight' && ex.targetWeight === 0) && (
                 <button
                   type="button"
                   onClick={onAddWarmup}
-                  className="min-h-[44px] text-xs font-semibold text-[var(--warning-text)] px-3 py-2 rounded bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center gap-1"
+                  className="workout-row-action btn-ghost"
                 >
                   <Plus className="w-3.5 h-3.5" strokeWidth={1.75} /> Разминка
                 </button>
@@ -350,6 +306,6 @@ export const ActiveExerciseCard: React.FC<ActiveExerciseCardProps> = React.memo(
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 });

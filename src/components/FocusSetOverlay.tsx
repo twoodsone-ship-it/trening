@@ -203,26 +203,26 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
 
   return createPortal(
     <div ref={containerRef} {...dialogProps} className="focus-workout fixed inset-0 z-[220] h-[100dvh] bg-forge-base flex flex-col text-forge-text animate-fade-in">
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 pt-[max(0.85rem,env(safe-area-inset-top))] pb-2.5 space-y-2">
+      <header className="focus-header">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="btn-secondary min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="session-icon btn-ghost"
             aria-label="Закрыть"
           >
             <X className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
-          <div className="surface-inset px-3 py-1.5 flex items-center gap-2 font-mono text-2xl text-accent tabular-nums">
+          <div className="focus-elapsed">
             <Clock className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-            <span className="font-black tabular-nums leading-none">{formatMmSs(elapsed)}</span>
+            <span aria-label="Время в фокусе">{formatMmSs(elapsed)}</span>
           </div>
-          <div className="surface-inset px-2.5 py-1.5 text-right leading-tight">
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-muted">отдых</span>
-            <span className="text-xs text-forge-text font-mono font-bold tabular-nums">{restHint}с</span>
+          <div className="focus-rest-hint">
+            <span className="block text-xs text-muted">Отдых</span>
+            <span className="text-sm text-forge-text font-semibold tabular-nums">{restHint} с</span>
           </div>
           {onMinimize && <button type="button" aria-label="Свернуть тренировку" onClick={onMinimize}
-            className="btn-secondary min-h-[44px] min-w-[44px] flex items-center justify-center">
+            className="session-icon btn-ghost">
             <Minimize2 className="h-5 w-5" aria-hidden="true" />
           </button>}
         </div>
@@ -245,24 +245,23 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
             />
           ))}
         </div>
-      </div>
+      </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
-        <div className="max-w-md mx-auto py-2.5">
+        <div className="focus-content">
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-muted border-b border-[var(--border-subtle)] pb-2.5 tabular-nums">
+            <div className="focus-context">
               <span>Упражнение <strong className="text-forge-text font-mono">{exerciseNumber}/{exerciseCount}</strong></span>
               <div className="flex items-center gap-2">
                 {dayType && <DayTypeBadge dayType={dayType} />}
-                <span>{muscleCategoryLabel(exercise.category)}</span>
               </div>
             </div>
             {showIntroduction && <p role="status" className="text-accent font-bold text-center text-lg uppercase font-display">Следующее упражнение</p>}
-            <div className="text-center space-y-1">
+            <div className="focus-heading">
               <p className="text-sm font-semibold text-accent">
                 {phaseLabel.headerLabel}
               </p>
-              <h2 id="focus-set-title" className="text-3xl sm:text-4xl font-bold text-forge-text leading-tight">
+              <h2 id="focus-set-title">
                 {exercise.name}
               </h2>
               {showIntroduction && <p className="text-sm text-forge-secondary pt-1">Подготовь оборудование и посмотри технику перед стартом.</p>}
@@ -270,119 +269,124 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
                 <p className="text-xs text-muted">{phaseLabel.hintText}</p>
               )}
               {!isTrial && prev && (
-                <p className="text-xs text-muted font-mono tabular-nums">Прошлый: {isTimed ? formatDuration(prev.durationSeconds || 0) : `${prev.weight} кг × ${prev.reps}`}</p>
+                <p className="text-sm text-forge-secondary tabular-nums">Прошлый: {isTimed ? formatDuration(prev.durationSeconds || 0) : `${prev.weight} кг × ${prev.reps}`}</p>
               )}
             </div>
 
             {!showIntroduction && (
               <div className="space-y-2.5">
-                <p className="text-xs text-forge-secondary">Нажми на число, чтобы ввести значение вручную.</p>
-                {prev && onCopyPrevious && <button type="button" onClick={() => {
-                  edits.current = {};
-                  onCopyPrevious();
-                }} className="min-h-[48px] w-full px-3 btn-secondary text-xs font-semibold">
-                  Как прошлый подход
-                </button>}
-                {!isBodyweight && (
-                  <FocusStepper
-                    label={
-                      exercise.isCounterweight
-                        ? 'Противовес · кг'
-                        : exercise.equipment === 'bodyweight'
-                          ? 'Доп. вес · кг'
-                          : exercise.unilateral
-                            ? 'Вес 1 стороны · кг'
-                            : 'Вес · кг'
-                    }
-                    value={set.weight}
-                    onCommitDirect={value => directEdit('weight', value, set.weight, onWeightDelta)}
-                    onMinus={() => step('weight', -exercise.weightStep || -2.5, onWeightDelta)}
-                    onPlus={() => step('weight', exercise.weightStep || 2.5, onWeightDelta)}
-                  />
-                )}
-                {exercise.cardioIntensity && (
-                  <p className="text-xs text-accent font-semibold">
-                    {exercise.cardioIntensity === 'intervals' ? 'Интервалы' : exercise.cardioIntensity === 'easy' ? 'Лёгкий темп' : 'Умеренный темп'}
-                  </p>
-                )}
-                {isTimed ? (
-                  <>
-                    <div className="surface-card p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span role="status" aria-live="polite" className="forge-section-label">
-                          {paused ? 'На паузе' : timedPhase === 'prep'
-                            ? 'Приготовься'
-                            : timedPhase === 'work'
-                              ? 'Держи интервал'
-                              : timedPhase === 'done'
-                                ? 'Интервал завершён'
-                                : 'Обратный отсчёт (5с старт)'}
-                        </span>
-                        <span className={cn('font-mono text-2xl font-black tabular-nums', timedPhase === 'prep' ? 'text-[var(--warning-text)]' : timedPhase === 'done' ? 'text-accent' : 'text-forge-text')}>
-                          {formatDuration(remaining)}
-                        </span>
-                      </div>
-                      <div className="flex gap-2">
-                        {timedPhase === 'idle' || timedPhase === 'done' ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const now = Date.now();
-                              setTimerNow(now);
-                              setTimer(startFocusInterval(targetDuration, now));
-                            }}
-                            className="flex-1 min-h-[44px] btn-accent text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
-                          >
-                            <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Старт (5с подготовка)
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const now = Date.now();
-                              setTimerNow(now);
-                              setTimer(current => current && toggleFocusIntervalPause(current, now));
-                            }}
-                            className="flex-1 min-h-[44px] rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
-                          >
-                            {paused ? <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> : <Pause className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />}
-                            {paused ? 'Продолжить' : 'Пауза'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setTimer(null)}
-                          aria-label="Сбросить таймер интервала"
-                          className="min-w-[44px] min-h-[44px] btn-secondary flex items-center justify-center text-muted"
-                        >
-                          <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                <div className={cn('focus-fields', isTimed && 'focus-fields-timed')}>
+                  {!isBodyweight && (
                     <FocusStepper
-                      label="Длительность"
-                      value={set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60}
-                      displayValue={formatDuration(set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60)}
-                      integerOnly
-                      onCommitDirect={value => directEdit('durationSeconds', value, set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60, onDurationDelta)}
-                      onMinus={() => step('durationSeconds', -durationStep, onDurationDelta)}
-                      onPlus={() => step('durationSeconds', durationStep, onDurationDelta)}
+                      label={
+                        exercise.isCounterweight
+                          ? 'Противовес · кг'
+                          : exercise.equipment === 'bodyweight'
+                            ? 'Доп. вес · кг'
+                            : exercise.unilateral
+                              ? 'Вес 1 стороны · кг'
+                              : 'Вес · кг'
+                      }
+                      value={set.weight}
+                      onCommitDirect={value => directEdit('weight', value, set.weight, onWeightDelta)}
+                      onMinus={() => step('weight', -exercise.weightStep || -2.5, onWeightDelta)}
+                      onPlus={() => step('weight', exercise.weightStep || 2.5, onWeightDelta)}
                     />
-                  </>
-                ) : (
-                  <FocusStepper
-                    label="Повторения"
-                    value={set.reps}
-                    integerOnly
-                    onCommitDirect={value => directEdit('reps', value, set.reps, onRepsDelta)}
-                    onMinus={() => step('reps', -1, onRepsDelta)}
-                    onPlus={() => step('reps', 1, onRepsDelta)}
-                  />
-                )}
+                  )}
+                  {exercise.cardioIntensity && (
+                    <p className="text-xs text-accent font-semibold">
+                      {exercise.cardioIntensity === 'intervals' ? 'Интервалы' : exercise.cardioIntensity === 'easy' ? 'Лёгкий темп' : 'Умеренный темп'}
+                    </p>
+                  )}
+                  {isTimed ? (
+                    <>
+                      <div className="focus-timed-control space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span role="status" aria-live="polite" className="forge-section-label">
+                            {paused ? 'На паузе' : timedPhase === 'prep'
+                              ? 'Приготовься'
+                              : timedPhase === 'work'
+                                ? 'Держи интервал'
+                                : timedPhase === 'done'
+                                  ? 'Интервал завершён'
+                                  : 'Обратный отсчёт (5с старт)'}
+                          </span>
+                          <span className={cn('font-mono text-2xl font-black tabular-nums', timedPhase === 'prep' ? 'text-[var(--warning-text)]' : timedPhase === 'done' ? 'text-accent' : 'text-forge-text')}>
+                            {formatDuration(remaining)}
+                          </span>
+                        </div>
+                        <div className="flex gap-2">
+                          {timedPhase === 'idle' || timedPhase === 'done' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const now = Date.now();
+                                setTimerNow(now);
+                                setTimer(startFocusInterval(targetDuration, now));
+                              }}
+                              className="flex-1 min-h-[44px] btn-accent text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                            >
+                              <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> Старт (5с подготовка)
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const now = Date.now();
+                                setTimerNow(now);
+                                setTimer(current => current && toggleFocusIntervalPause(current, now));
+                              }}
+                              className="flex-1 min-h-[44px] rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-text)] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                            >
+                              {paused ? <Play className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /> : <Pause className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />}
+                              {paused ? 'Продолжить' : 'Пауза'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setTimer(null)}
+                            aria-label="Сбросить таймер интервала"
+                            className="min-w-[44px] min-h-[44px] btn-secondary flex items-center justify-center text-muted"
+                          >
+                            <RotateCcw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                      <FocusStepper
+                        label="Длительность"
+                        value={set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60}
+                        displayValue={formatDuration(set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60)}
+                        integerOnly
+                        onCommitDirect={value => directEdit('durationSeconds', value, set.durationSeconds ?? exercise.defaultDurationSeconds ?? 60, onDurationDelta)}
+                        onMinus={() => step('durationSeconds', -durationStep, onDurationDelta)}
+                        onPlus={() => step('durationSeconds', durationStep, onDurationDelta)}
+                      />
+                    </>
+                  ) : (
+                    <FocusStepper
+                      label="Повторения"
+                      value={set.reps}
+                      integerOnly
+                      onCommitDirect={value => directEdit('reps', value, set.reps, onRepsDelta)}
+                      onMinus={() => step('reps', -1, onRepsDelta)}
+                      onPlus={() => step('reps', 1, onRepsDelta)}
+                    />
+                  )}
+                </div>
+                <div className="focus-field-actions">
+                  <p>Нажми на число для ручного ввода.</p>
+                  {prev && onCopyPrevious && <button type="button" className="btn-ghost"
+                    onClick={() => {
+                      edits.current = {};
+                      onCopyPrevious();
+                    }}>
+                    Как прошлый подход
+                  </button>}
+                </div>
               </div>
             )}
 
-            <details open={showIntroduction} className="exercise-tools surface-panel px-3">
+            <details open={showIntroduction} className="exercise-tools focus-tools">
               <summary><ChevronDown className="w-4 h-4" aria-hidden="true" /> Техника и оборудование</summary>
               <div className="space-y-2 pb-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -475,12 +479,12 @@ export const FocusSetOverlay: React.FC<FocusSetOverlayProps> = ({
       <footer className="focus-workout-footer">
         <div className="max-w-md mx-auto space-y-2">
           {!showIntroduction && !isTrial && !skipRpePrompt && (
-            <div className="surface-inset p-2" role="group" aria-label="Быстрый выбор RPE">
-              <p className="px-1 text-xs text-forge-secondary">RPE</p>
+            <div className="focus-rpe" role="group" aria-label="Быстрый выбор RPE">
+              <p className="text-xs text-forge-secondary">Усилие · RPE</p>
               <div className="mt-1 grid grid-cols-5 gap-1">
                 {[6, 7, 8, 9, 10].map(rpe => (
                   <button type="button" key={rpe} aria-label={`RPE ${rpe}`} aria-pressed={quickRpe === rpe}
-                    className={cn('min-h-[48px] min-w-[48px] text-sm font-bold', quickRpe === rpe ? 'btn-accent' : 'btn-secondary')}
+                    className="focus-rpe-option"
                     onClick={() => setQuickRpe(value => value === rpe ? undefined : rpe)}>{rpe}</button>
                 ))}
               </div>
@@ -569,16 +573,16 @@ function FocusStepper({
   const [draft, setDraft] = useState('');
 
   return (
-    <div className="surface-card p-2 flex items-center justify-between gap-2">
+    <div className="focus-stepper">
       <button
         type="button"
         onClick={onMinus}
-        className="w-12 h-12 shrink-0 btn-secondary flex items-center justify-center"
+        className="focus-stepper-decrease btn-ghost"
         aria-label={`Уменьшить ${label}`}
       >
         <Minus className="w-6 h-6" strokeWidth={2} aria-hidden="true" />
       </button>
-      <div className="flex-1 min-w-0 px-2 text-center">
+      <div className="focus-stepper-value">
         <p className="text-xs font-medium text-forge-secondary truncate">{label}</p>
         {editingDirect && onCommitDirect && value !== undefined ? (
           <input
@@ -597,7 +601,7 @@ function FocusStepper({
               if (e.key === 'Enter') setEditingDirect(false);
             }}
             aria-label={`Точное значение: ${label}`}
-            className="w-full min-h-[44px] mt-0.5 text-center font-mono text-3xl font-black bg-forge-base border border-accent rounded text-forge-text tabular-nums"
+            className="focus-stepper-number focus-stepper-input"
           />
         ) : onCommitDirect && value !== undefined ? (
           <button
@@ -607,7 +611,7 @@ function FocusStepper({
               setEditingDirect(true);
             }}
             aria-label={`Ввести ${label} вручную`}
-            className="w-full text-4xl font-bold text-forge-text tabular-nums leading-none min-h-[48px] flex items-center justify-center"
+            className="focus-stepper-number"
           >
             {displayValue ?? value}
           </button>
@@ -620,7 +624,7 @@ function FocusStepper({
       <button
         type="button"
         onClick={onPlus}
-        className="w-12 h-12 shrink-0 btn-secondary flex items-center justify-center"
+        className="focus-stepper-increase btn-ghost"
         aria-label={`Увеличить ${label}`}
       >
         <Plus className="w-6 h-6" strokeWidth={2} aria-hidden="true" />

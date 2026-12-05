@@ -487,7 +487,7 @@ describe('AI review report generator (aiReview.ts)', () => {
 
       expect(html).toContain('Разбор для ИИ');
       expect(html).toContain('disabled=""');
-      expect(html).toContain('Нужно хотя бы 2 тренировки');
+      expect(html).toContain('Разбор доступен после двух тренировок.');
     });
 
     it('enables the "Разбор для ИИ" button when history has 2 or more workouts', () => {

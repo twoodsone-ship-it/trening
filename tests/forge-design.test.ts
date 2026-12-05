@@ -28,10 +28,10 @@ describe('Industrial Forge UI compliance', () => {
     const mainTsx = fsMod!.readFileSync('src/main.tsx', 'utf8');
     const html = fsMod!.readFileSync('index.html', 'utf8');
 
-    expect(css).toContain('--bg-base: #101012');
-    expect(css).toContain('--accent: #FF6A39');
-    expect(css).toContain('--radius-sm: 6px');
-    expect(css).toContain('--radius-lg: 12px');
+    expect(css).toContain('--bg-base: #F2F5FB');
+    expect(css).toContain('--accent: #2454D9');
+    expect(css).toContain('--radius-sm: 9px');
+    expect(css).toContain('--radius-lg: 17px');
     expect(css).not.toMatch(/\bInter\b/);
     expect(css).not.toContain('system-ui');
     expect(css).not.toContain('#c8f542');
@@ -43,9 +43,8 @@ describe('Industrial Forge UI compliance', () => {
     expect(tw).not.toContain('system-ui');
 
     expect(mainTsx).toContain('@fontsource/ibm-plex-sans');
-    expect(mainTsx).toContain('@fontsource/oswald/cyrillic-600.css');
     expect(mainTsx).toContain('@fontsource/jetbrains-mono');
-    expect(html).toContain('content="#101012');
+    expect(html).toContain('content="#F2F5FB');
   });
 
   it('strips emojis from progression badge and analysis strings via cleanBadgeText', () => {

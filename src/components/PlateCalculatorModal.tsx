@@ -13,16 +13,10 @@ interface PlateCalculatorModalProps {
 
 const AVAILABLE_PLATES = STANDARD_PLATES;
 
-/** Raw iron weight plate styles */
 const PLATE_COLORS: Record<number, { bg: string; text: string; border: string }> = {
-  25: { bg: 'bg-[#2C201C]', text: 'text-[#F2EFE9]', border: 'border-[#FF5A1F]' },
-  20: { bg: 'bg-[#24231F]', text: 'text-[#F2EFE9]', border: 'border-[#57544B]' },
-  15: { bg: 'bg-[#27231B]', text: 'text-[#E2B878]', border: 'border-[#736243]' },
-  10: { bg: 'bg-[#1F1F1C]', text: 'text-[#D6D5D0]', border: 'border-[#48463E]' },
-  5: { bg: 'bg-[#302F2A]', text: 'text-[#F2EFE9]', border: 'border-[#636057]' },
-  2.5: { bg: 'bg-[#1A1A17]', text: 'text-[#C8C3B8]', border: 'border-[#3A3932]' },
-  1.25: { bg: 'bg-[#161613]', text: 'text-[#948F84]', border: 'border-[#2B2A24]' },
-  0.5: { bg: 'bg-[#161613]', text: 'text-[#948F84]', border: 'border-[#2B2A24]' }
+  25: { bg: 'bg-[var(--accent-surface)]', text: 'text-accent', border: 'border-accent' },
+  20: { bg: 'bg-[var(--heavy-bg)]', text: 'text-[var(--heavy-text)]', border: 'border-[var(--heavy-border)]' },
+  15: { bg: 'bg-[var(--calibration-bg)]', text: 'text-[var(--calibration-text)]', border: 'border-[var(--calibration-border)]' }
 };
 
 export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
@@ -178,7 +172,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
           </div>
 
           <div className="w-2.5 h-7 bg-[var(--border-strong)] rounded-sm" />
-          <div className="w-24 sm:w-32 h-3 bg-[#3D3B34] rounded-sm flex items-center justify-center text-xs text-forge-text font-mono font-bold select-none tabular-nums">
+          <div className="w-24 sm:w-32 h-3 bg-[var(--bg-surface-inset)] rounded-sm flex items-center justify-center text-xs text-forge-text font-mono font-bold select-none tabular-nums">
             {barbellWeight}kg
           </div>
           <div className="w-2.5 h-7 bg-[var(--border-strong)] rounded-sm" />

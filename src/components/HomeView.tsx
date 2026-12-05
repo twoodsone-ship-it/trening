@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { ArrowRight, Clock, Dumbbell, RefreshCw, AlertTriangle, Target, Sparkles, HeartPulse } from 'lucide-react';
+import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, RefreshCw, AlertTriangle, Target, Sparkles, HeartPulse } from 'lucide-react';
 import type {
   ActiveProgram,
   CompletedWorkout,
@@ -27,7 +27,6 @@ import type { AiCoachApplyResult, AiCoachPreviewResult } from '../utils/aiCoachS
 import { DayTypeBadge, DayTypeSwitcher } from './DayTypeBadge';
 import { ProgramSetupFlow } from './ProgramSetupFlow';
 import { ScreenHeader } from './ScreenHeader';
-import workoutPhoto from '../assets/ironforge-training.jpg';
 import type { CalibrationInput } from '../utils/calibration';
 import { cn } from '../utils/cn';
 
@@ -216,18 +215,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <p>{activeProgram?.title}</p>
       </ScreenHeader>
 
+      <section className="today-week" aria-label="Тренировки за неделю">
+        <CalendarDays className="today-week-icon" aria-hidden="true" />
+        <div className="today-week-copy">
+          <h2>Эта неделя</h2>
+          <p>{weekCount} из {daysPerWeek} тренировок</p>
+        </div>
+        <div className="today-week-segments" aria-hidden="true">
+          {Array.from({ length: daysPerWeek }).map((_, index) => (
+            <span key={index} className={cn(index < weekCount && 'is-filled')} />
+          ))}
+        </div>
+      </section>
+
       <section className="next-workout" aria-labelledby="next-workout-title">
         <div className="next-workout-cover">
           <div className="next-workout-copy">
             <p className="next-workout-label">{hasActiveWorkout ? 'Тренировка идёт' : 'Следующая тренировка'}</p>
             <h2 id="next-workout-title">{nextTemplate?.name || 'План пока пуст'}</h2>
             <p>{nextTemplate?.description || (!nextTemplate ? 'Добавьте тренировку в настройках программы.' : '')}</p>
+          </div>
+          <div className="next-workout-mode">
+            <Dumbbell aria-hidden="true" />
             {effectiveDayType && <DayTypeBadge dayType={effectiveDayType} />}
           </div>
-          <img className="next-workout-photo" src={workoutPhoto} alt="" width="640" height="585" />
         </div>
 
         <div className="next-workout-controls">
+          {nextTemplate && (
+            <ul className="next-workout-facts" aria-label="План тренировки">
+              <li><Dumbbell aria-hidden="true" /><strong>{nextTemplate.exercises.length}</strong><span>упражнений</span></li>
+              <li><Clock aria-hidden="true" /><strong>{mins} мин</strong><span>примерно</span></li>
+              {cycle && <li><Activity aria-hidden="true" /><strong>{cycle.week}/4</strong><span>неделя цикла</span></li>}
+            </ul>
+          )}
+
           {programDays.length > 1 && !hasActiveWorkout && (
             <label className="next-workout-day">
               <span>День программы</span>
@@ -235,14 +257,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {programDays.map((template, index) => <option key={template.id} value={template.id}>{index + 1}. {template.name}</option>)}
               </select>
             </label>
-          )}
-
-          {nextTemplate && (
-            <p className="next-workout-facts">
-              <span><Dumbbell aria-hidden="true" /> {nextTemplate.exercises.length} упр.</span>
-              <span><Clock aria-hidden="true" /> около {mins} мин</span>
-              {cycle && <span>Цикл {cycle.week}/4</span>}
-            </p>
           )}
 
           {effectiveDayType && effectiveModeConfig && (
@@ -268,22 +282,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      <section className="today-week" aria-label="Тренировки за неделю">
-        <div><p>На этой неделе</p><p><strong>{weekCount}</strong> из {daysPerWeek} тренировок</p></div>
-        <div className="today-week-segments" aria-hidden="true">
-          {Array.from({ length: daysPerWeek }).map((_, index) => (
-            <span key={index} className={cn(index < weekCount && 'is-filled')} />
-          ))}
-        </div>
-      </section>
-
       {nextTemplate && nextTemplate.exercises.length > 0 && (
         <section className="today-plan" aria-labelledby="today-plan-title">
-          <h2 id="today-plan-title">План на тренировку</h2>
+          <h2 id="today-plan-title">Упражнения по плану</h2>
           <ol>
             {nextTemplate.exercises.map((exercise, index) => (
               <li key={exercise.id}>
-                <span className="today-plan-number">{String(index + 1).padStart(2, '0')}</span>
+                <span className="today-plan-number">{index + 1}</span>
                 <span className="today-plan-name">{exercise.name}</span>
                 <span className="today-plan-target">
                   {exercise.trackingMode === 'duration'

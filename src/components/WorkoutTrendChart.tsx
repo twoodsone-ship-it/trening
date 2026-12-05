@@ -51,21 +51,21 @@ export const WorkoutTrendChart: React.FC<WorkoutTrendChartProps> = ({ history, w
         )}
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-28" role="img" aria-label={`Тренировочный объём за ${weeks} недель`}>
-        <line x1="0" y1="8" x2={width} y2="8" stroke="#23221D" strokeDasharray="2 3" />
-        <line x1="0" y1="43" x2={width} y2="43" stroke="#23221D" strokeDasharray="2 3" />
+        <line x1="0" y1="8" x2={width} y2="8" stroke="var(--grid-rule)" strokeDasharray="2 3" />
+        <line x1="0" y1="43" x2={width} y2="43" stroke="var(--grid-rule)" strokeDasharray="2 3" />
         {buckets.map((bucket, index) => {
           const x = gap + index * (barWidth + gap);
           const barHeight = bucket.volume ? Math.max(4, (bucket.volume / max) * 70) : 2;
           const y = 78 - barHeight;
           return (
             <g key={index}>
-              <rect x={x} y={y} width={barWidth} height={barHeight} rx="2" fill={bucket.volume ? '#FF5A1F' : '#2B2A24'} />
-              <text x={x + barWidth / 2} y="96" fill="#C8C3B8" fontFamily="JetBrains Mono, monospace" fontSize={weeks > 8 ? '9.5' : '11'} textAnchor="middle">{bucket.label}</text>
-              <text x={x + barWidth / 2} y="110" fill="#948F84" fontFamily="JetBrains Mono, monospace" fontSize={weeks > 8 ? '9.5' : '11'} textAnchor="middle">{weeks > 8 ? `${bucket.workouts}` : `${bucket.workouts} тр.`}</text>
+              <rect x={x} y={y} width={barWidth} height={barHeight} rx="2" fill={bucket.volume ? 'var(--accent)' : 'var(--border-subtle)'} />
+              <text x={x + barWidth / 2} y="96" fill="var(--text-secondary)" fontFamily="var(--font-sans)" fontSize={weeks > 8 ? '9.5' : '11'} textAnchor="middle">{bucket.label}</text>
+              <text x={x + barWidth / 2} y="110" fill="var(--text-muted)" fontFamily="var(--font-sans)" fontSize={weeks > 8 ? '9.5' : '11'} textAnchor="middle">{weeks > 8 ? `${bucket.workouts}` : `${bucket.workouts} тр.`}</text>
             </g>
           );
         })}
-        <line x1="0" y1="79" x2={width} y2="79" stroke="#424037" />
+        <line x1="0" y1="79" x2={width} y2="79" stroke="var(--border-subtle)" />
       </svg>
       <div className="flex items-center justify-between text-xs border-t border-[var(--border-subtle)] pt-2">
         <span className="text-muted">Кардио за период</span>

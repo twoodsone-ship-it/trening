@@ -13,8 +13,8 @@ export default defineConfig({
         name: 'IronForge: Умная Прогрессия',
         short_name: 'IronForge',
         description: 'PWA-трекер тренировок с умной двойной прогрессией нагрузок',
-        theme_color: '#101012',
-        background_color: '#101012',
+        theme_color: '#F2F5FB',
+        background_color: '#F2F5FB',
         display: 'standalone',
         orientation: 'any',
         start_url: './',
@@ -47,7 +47,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' && url.pathname.includes('/media/'),

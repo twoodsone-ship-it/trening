@@ -224,7 +224,13 @@ async function checkStageOne(page, url, width) {
   assert.equal(active.cycleWeek, 2);
   assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'bench-press').targetWeight, 60);
   assert.equal(active.exercises.find(exercise => exercise.exerciseId === 'plank').defaultDurationSeconds, 50);
+  await page.waitFor(() => Boolean(document.querySelector('.session-header .session-finish')));
   await auditScreen(page, width, 'workout');
+  await page.click('Завершить', '.session-header .session-finish');
+  await page.waitFor(() => Boolean(document.getElementById('empty-workout-title')));
+  await auditScreen(page, width, 'empty workout confirmation');
+  await page.click('Назад');
+  assert.equal(await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')).startTime), active.startTime);
   assert.deepEqual(page.errors, []);
 }
 
@@ -290,6 +296,16 @@ async function checkStageThree(page, width) {
   await page.click('Записать вес');
   await page.waitFor(() => Boolean(document.querySelector('[aria-label="График веса тела и среднего за 7 дней"]')));
   await auditScreen(page, width, 'analytics and body weight chart');
+  assert.equal(await page.run(() => {
+    const chart = document.querySelector('.progress-report [role="img"] path[stroke]');
+    if (!chart) return false;
+    const swatch = document.createElement('span');
+    swatch.style.color = 'var(--accent)';
+    document.body.appendChild(swatch);
+    const matchesAccent = getComputedStyle(chart).stroke === getComputedStyle(swatch).color;
+    swatch.remove();
+    return matchesAccent;
+  }), true);
   const record = await page.run(() => JSON.parse(localStorage.getItem('ironforge_settings_v1')).bodyWeightEntries[0]);
   assert.equal(record.kg, 72.5);
   assert.equal(await page.run(() => document.getElementById('discomfort-journal-title').parentElement.textContent.includes('Вариант замены')), true);
@@ -439,10 +455,8 @@ async function checkOfflineAndLegacy(page, width) {
   await page.waitFor(() => Boolean(document.getElementById('body-weight-title')));
   await auditScreen(page, width, 'offline analytics');
   await page.click('Сегодня');
-  await page.waitFor(() => {
-    const photo = document.querySelector('.next-workout-photo');
-    return photo instanceof HTMLImageElement && photo.complete && photo.naturalWidth > 0;
-  });
+  await page.waitFor(() => document.querySelector('.home-view-shell h1')?.textContent === 'Сегодня' &&
+    Boolean(document.querySelector('.app-navigation [aria-current="page"]')));
   await page.command('Network.emulateNetworkConditions', { ...conditions, offline: false });
 
   const fixture = await readFile(new URL('../fixtures/pre-audit-v1.2.json', import.meta.url), 'utf8');

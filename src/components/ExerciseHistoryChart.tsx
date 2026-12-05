@@ -157,10 +157,10 @@ export const ExerciseHistoryChart: React.FC<ExerciseHistoryChartProps> = ({
         </p>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-20 overflow-visible" role="img" aria-label={effectiveMetric === 'e1rm' ? 'График e1RM' : 'График веса'}>
-        <path d={area} fill="rgba(255, 90, 31, 0.14)" />
-        <path d={line} fill="none" stroke="#FF5A1F" strokeWidth="2.5" strokeLinecap="square" strokeLinejoin="miter" />
+        <path d={area} fill="var(--accent-surface)" />
+        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         {coords.map((c, i) => (
-          <rect key={i} x={c.x - (i === coords.length - 1 ? 3.5 : 2)} y={c.y - (i === coords.length - 1 ? 3.5 : 2)} width={i === coords.length - 1 ? 7 : 4} height={i === coords.length - 1 ? 7 : 4} fill="#FF5A1F" />
+          <circle key={i} cx={c.x} cy={c.y} r={i === coords.length - 1 ? 3.5 : 2} fill="var(--accent)" />
         ))}
       </svg>
       <div className="flex justify-between text-xs text-muted font-mono tabular-nums">

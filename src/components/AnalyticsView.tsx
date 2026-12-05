@@ -520,7 +520,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteWorkout(workout.id)}
-                            className="flex-1 min-h-[44px] rounded bg-[var(--danger-border)] text-forge-text font-bold text-xs"
+                            className="flex-1 min-h-[44px] rounded bg-[var(--danger-fill)] text-white font-bold text-xs"
                           >
                             Да, удалить
                           </button>

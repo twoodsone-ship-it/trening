@@ -1,13 +1,13 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Home, BarChart2, History, ArrowUpRight } from 'lucide-react';
+import { Dumbbell, ChartNoAxesCombined, History, ArrowUpRight } from 'lucide-react';
 import { cn } from '../utils/cn';
 import type { AppTab } from '../hooks/useWorkoutSession';
 
 const tabs = [
-  { id: 'home', label: 'Сегодня', Icon: Home },
   { id: 'history', label: 'История', Icon: History },
-  { id: 'analytics', label: 'Прогресс', Icon: BarChart2 }
-] satisfies { id: AppTab; label: string; Icon: typeof Home }[];
+  { id: 'home', label: 'Сегодня', Icon: Dumbbell },
+  { id: 'analytics', label: 'Прогресс', Icon: ChartNoAxesCombined }
+] satisfies { id: AppTab; label: string; Icon: typeof Dumbbell }[];
 
 interface NavigationProps {
   activeTab: AppTab;
@@ -67,7 +67,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         {tabs.map(({ id, label, Icon }) => (
           <button type="button" className={cn('app-nav-tab', activeTab === id && 'app-nav-current')}
             onClick={() => onSelectTab(id)} aria-current={activeTab === id ? 'page' : undefined} key={id}>
-            <Icon className="h-5 w-5" strokeWidth={activeTab === id ? 2.2 : 1.75} aria-hidden="true" />
+            <span className="app-nav-icon"><Icon className="h-5 w-5" strokeWidth={activeTab === id ? 2.2 : 1.75} aria-hidden="true" /></span>
             <span>{label}</span>
           </button>
         ))}

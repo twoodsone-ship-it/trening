@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Clock, Focus, Link2, Minimize2, Plus, X, Zap } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, Focus, Link2, Plus, X, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { roundWeight } from '../utils/roundWeight';
 import type {
@@ -894,6 +894,11 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
     <div hidden={!isVisible} className={cn('active-workout-shell min-h-[100dvh] bg-forge-base text-forge-text', isRestTimerOpen && 'active-workout-with-rest')}>
       <header className="session-header">
         <div className="session-header-inner">
+          {onMinimizeWorkout && (
+            <button type="button" onClick={onMinimizeWorkout} aria-label="Свернуть тренировку" className="session-icon btn-ghost">
+              <ChevronDown className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
           <div className="session-heading">
             <h1>{workoutName}</h1>
             <div className="session-meta">
@@ -903,26 +908,9 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
               {dayType && <DayTypeBadge dayType={dayType} />}
             </div>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setFocusMode(v => !v)}
-              aria-label={focusMode ? 'Выключить фокус-режим' : 'Включить фокус-режим'}
-              aria-pressed={focusMode}
-              className={cn(
-                'session-icon',
-                focusMode ? 'btn-secondary text-accent' : 'btn-ghost'
-              )}
-              title="Фокус-режим"
-            >
-              <Focus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            {onMinimizeWorkout && <button type="button" onClick={onMinimizeWorkout} aria-label="Свернуть тренировку"
-              className="session-icon btn-ghost">
-              <Minimize2 className="w-4 h-4" aria-hidden="true" />
-            </button>}
-          </div>
+          <button type="button" onClick={handleFinish} className="session-finish btn-accent">
+            Завершить
+          </button>
         </div>
         <div className="session-progress" role="progressbar" aria-label="Подходы выполнены" aria-valuenow={progress.percent}>
           <div
@@ -1036,35 +1024,26 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </button>
       </div>
 
-      <div className="active-workout-dock">
-        <div className="max-w-2xl mx-auto flex items-center gap-2">
-          {focusTarget && (
-            <button
-              type="button"
-              onClick={() => openFocusForSet(focusTarget.exIdx, focusTarget.setIdx)}
-              className="flex-1 min-w-0 min-h-[52px] px-3 btn-secondary text-left flex items-center gap-2.5"
-            >
-              <Focus className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block text-sm font-bold">Фокус-режим</span>
-                <span className="block text-[11px] font-medium truncate opacity-90">
-                  {exercises[focusTarget.exIdx].name}
-                </span>
-              </span>
-            </button>
-          )}
+      <footer className="active-workout-dock">
+        {focusTarget ? (
           <button
             type="button"
-            onClick={handleFinish}
-            className={cn(
-              'min-h-[52px] rounded text-sm font-bold flex items-center justify-center gap-1.5 px-4',
-              focusTarget ? 'btn-ghost shrink-0' : 'flex-1 btn-accent'
-            )}
+            onClick={() => focusMode ? setFocusMode(false) : openFocusForSet(focusTarget.exIdx, focusTarget.setIdx)}
+            aria-label={focusMode ? 'Выключить фокус-режим' : 'Включить фокус-режим'}
+            aria-pressed={focusMode}
+            className="session-focus"
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" /> Завершить
+            <span className="session-focus-icon"><Focus className="h-5 w-5" aria-hidden="true" /></span>
+            <span className="session-focus-label">
+              <strong>Фокус-режим</strong>
+              <span>{exercises[focusTarget.exIdx].name}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
           </button>
-        </div>
-      </div>
+        ) : (
+          <p className="session-dock-note">{progress.total ? 'Все подходы отмечены' : 'Добавьте упражнение, чтобы начать'}</p>
+        )}
+      </footer>
 
       {focusMode && focusTarget && !isRestTimerOpen && !rpeTarget && (
         <FocusSetOverlay

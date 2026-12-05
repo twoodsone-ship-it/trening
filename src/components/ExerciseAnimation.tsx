@@ -255,7 +255,7 @@ export const ExerciseAnimation: React.FC<ExerciseAnimationProps> = ({
             max={100}
             value={scrub}
             onChange={e => setScrub(Number(e.target.value))}
-            className="w-full py-3 accent-[#FF5A1F]"
+            className="w-full py-3 accent-accent"
             aria-label="Амплитуда движения в процентах"
           />
           <div className="flex justify-between text-xs font-mono text-muted tabular-nums">

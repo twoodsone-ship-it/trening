@@ -72,7 +72,7 @@ export const RpePickerModal: React.FC<RpePickerModalProps> = ({
           step={0.5}
           value={rpe}
           onChange={e => setRpe(Number(e.target.value))}
-          className="w-full mt-3 py-3 accent-[#FF5A1F]"
+          className="w-full mt-3 py-3 accent-accent"
           aria-label="Шкала усилия RPE от 6 до 10"
         />
 

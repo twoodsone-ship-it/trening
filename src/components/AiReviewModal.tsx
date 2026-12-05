@@ -395,7 +395,7 @@ export const AiReviewModal: React.FC<AiReviewModalProps> = ({
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleChangeId(item.id)}
-                            className="mt-1 h-4 w-4 accent-[#FF5A1F] shrink-0 cursor-pointer"
+                            className="mt-1 h-4 w-4 accent-accent shrink-0 cursor-pointer"
                           />
                           <div className="flex-1 min-w-0 space-y-0.5">
                             <div className={cn('font-bold', checked ? 'text-forge-text' : 'text-forge-secondary')}>

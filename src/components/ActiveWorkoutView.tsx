@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight, Clock, Focus, Link2, Plus, X, Zap } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, Clock, Flame, Focus, Link2, Plus, Sparkles, X, Zap } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { roundWeight } from '../utils/roundWeight';
 import type {
@@ -9,6 +9,7 @@ import type {
   CompletedWorkout,
   DayType,
   Exercise,
+  MobilityCompletionRecord,
   ReadinessLevel,
   WorkoutMode,
   WorkoutSet
@@ -73,6 +74,9 @@ interface ActiveWorkoutViewProps {
   restResumeNonce?: number;
   /** Register imperative resume so App can open focus after rest (incl. unlock) */
   onRegisterFocusResume?: (resume: (() => void) | null) => void;
+  warmup?: MobilityCompletionRecord;
+  stretch?: MobilityCompletionRecord;
+  onStartMobility?: (mode: 'warmup' | 'stretch') => void;
 }
 
 function patchExercise(
@@ -134,7 +138,10 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
   onTriggerRestTimer,
   isRestTimerOpen = false,
   restResumeNonce = 0,
-  onRegisterFocusResume
+  onRegisterFocusResume,
+  warmup,
+  stretch,
+  onStartMobility
 }) => {
   const [selectedPlateCalcWeight, setSelectedPlateCalcWeight] = useState<number | null>(null);
   const [viewingTechniqueEx, setViewingTechniqueEx] = useState<ActiveExerciseSession | null>(null);
@@ -920,6 +927,31 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
         </div>
       </header>
 
+      {onStartMobility && progress.completed === 0 && (
+        <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
+          <button
+            type="button"
+            onClick={() => onStartMobility('warmup')}
+            className="w-full min-h-[52px] px-4 py-3 rounded surface-panel border-2 border-[var(--border-strong)] hover:border-accent flex items-center justify-between gap-3 text-left transition-colors"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded bg-[var(--accent-surface)] text-accent shrink-0">
+                {warmup ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <Flame className="h-5 w-5" aria-hidden="true" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-forge-text">
+                  {warmup ? 'Разминка выполнена' : 'Разминка перед тренировкой'}
+                </span>
+                <span className="block text-xs text-muted">
+                  {warmup ? `${Math.max(1, Math.round(warmup.durationSeconds / 60))} мин · нажми, чтобы повторить` : 'Разогрев, мобилизация суставов и активация'}
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-accent shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {workoutMode === 'calibration' && (
         <div className="max-w-2xl mx-auto px-3 sm:px-4 pt-3">
           <div className="p-3 rounded bg-[var(--calibration-bg)] border border-[var(--calibration-border)] rail-calibration text-xs text-[var(--calibration-text)] leading-snug">
@@ -1010,6 +1042,29 @@ export const ActiveWorkoutView: React.FC<ActiveWorkoutViewProps> = ({
             </div>
           );
         })}
+
+        {onStartMobility && progress.completed > 0 && (
+          <button
+            type="button"
+            onClick={() => onStartMobility('stretch')}
+            className="w-full py-3.5 px-4 min-h-[52px] rounded surface-panel border-2 border-[var(--border-strong)] hover:border-accent flex items-center justify-between gap-3 text-left transition-colors"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded bg-[var(--accent-surface)] text-accent shrink-0">
+                {stretch ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <Sparkles className="h-5 w-5" aria-hidden="true" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-forge-text">
+                  {stretch ? 'Растяжка выполнена' : 'Растяжка после тренировки'}
+                </span>
+                <span className="block text-xs text-muted">
+                  {stretch ? `${Math.max(1, Math.round(stretch.durationSeconds / 60))} мин · нажми, чтобы повторить` : 'Статическая растяжка по работавшим мышцам'}
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-accent shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"

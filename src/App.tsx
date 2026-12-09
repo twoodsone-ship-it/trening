@@ -6,6 +6,17 @@ import { useWorkoutSession } from './hooks/useWorkoutSession';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { storageService } from './services/storageService';
 import { soundService } from './services/audioService';
+import {
+  extractPainAreas,
+  generateMobilityPlan,
+  type GeneratedMobilityPlan,
+  type MobilityWorkoutExerciseInput
+} from './services/mobilityGenerator';
+import type { MobilityCompletionRecord, WorkoutTemplate } from './types';
+
+const MobilityPlayerModal = lazy(() =>
+  import('./components/MobilityPlayerModal').then(m => ({ default: m.MobilityPlayerModal }))
+);
 
 const ActiveWorkoutView = lazy(() =>
   import('./components/ActiveWorkoutView').then(m => ({ default: m.ActiveWorkoutView }))
@@ -50,6 +61,11 @@ export const App: React.FC = () => {
   const [programSetupOpen, setProgramSetupOpen] = React.useState(false);
   const [showHeavyLightSettings, setShowHeavyLightSettings] = React.useState(false);
   const [restResumeNonce, setRestResumeNonce] = React.useState(0);
+  const [mobilitySession, setMobilitySession] = React.useState<{
+    plan: GeneratedMobilityPlan;
+    target: 'home' | 'active' | 'summary';
+    summaryWorkoutId?: string;
+  } | null>(null);
   const focusResumeRef = useRef<(() => void) | null>(null);
 
   const registerFocusResume = useCallback((fn: (() => void) | null) => {
@@ -95,9 +111,43 @@ export const App: React.FC = () => {
     dismissFinishError,
     cancelWorkout,
     updateActiveExercises,
+    recordActiveMobility,
+    recordCompletedMobility,
     triggerRestTimer,
     updateSettings
   } = useWorkoutSession();
+
+  const launchMobility = useCallback((
+    mode: 'warmup' | 'stretch',
+    exercises: MobilityWorkoutExerciseInput[],
+    target: 'home' | 'active' | 'summary',
+    summaryWorkoutId?: string
+  ) => {
+    const gym = activeProgram?.gymProfile || settings.gymProfile || 'full';
+    const painAreas = extractPainAreas(history, gym, exercises);
+    const plan = generateMobilityPlan({
+      mode,
+      exercises,
+      length: settings.mobilityLength ?? 'standard',
+      equipment: settings.mobilityEquipment,
+      painAreas
+    });
+    setMobilitySession({ plan, target, summaryWorkoutId });
+  }, [activeProgram?.gymProfile, history, settings.gymProfile, settings.mobilityEquipment, settings.mobilityLength]);
+
+  const handleMobilityComplete = useCallback((record: MobilityCompletionRecord) => {
+    if (!mobilitySession) return;
+    const kind = mobilitySession.plan.mode;
+    if (mobilitySession.target === 'active') {
+      recordActiveMobility(kind, record);
+    } else if (mobilitySession.target === 'summary' && mobilitySession.summaryWorkoutId) {
+      recordCompletedMobility(mobilitySession.summaryWorkoutId, kind, record);
+    }
+  }, [mobilitySession, recordActiveMobility, recordCompletedMobility]);
+
+  const handleStartHomeWarmup = useCallback((template: WorkoutTemplate) => {
+    launchMobility('warmup', template.exercises, 'home');
+  }, [launchMobility]);
 
   React.useEffect(() => {
     soundService.setDuckingEnabled(settings.audioDuckingEnabled ?? true);
@@ -116,14 +166,30 @@ export const App: React.FC = () => {
 
   if (pendingSummary) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-app-atmosphere" />}>
-        <WorkoutSummaryView
-          workout={pendingSummary}
-          history={history}
-          previousVolumeKg={previousVolumeForTemplate(pendingSummary.templateId, pendingSummary.id)}
-          onDone={dismissSummary}
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={<div className="min-h-screen bg-app-atmosphere" />}>
+          <WorkoutSummaryView
+            workout={pendingSummary}
+            history={history}
+            previousVolumeKg={previousVolumeForTemplate(pendingSummary.templateId, pendingSummary.id)}
+            onStartStretch={() => launchMobility('stretch', pendingSummary.exercises, 'summary', pendingSummary.id)}
+            onDone={dismissSummary}
+          />
+        </Suspense>
+        <Suspense fallback={null}>
+          <MobilityPlayerModal
+            isOpen={Boolean(mobilitySession)}
+            plan={mobilitySession?.plan ?? null}
+            autoAdvanceSeconds={settings.mobilityAutoAdvanceSeconds ?? 4}
+            soundEnabled={settings.soundEnabled}
+            vibrationEnabled={settings.vibrationEnabled}
+            voiceEnabled={settings.voiceEnabled}
+            savedToWorkout={mobilitySession?.target !== 'home'}
+            onClose={() => setMobilitySession(null)}
+            onComplete={handleMobilityComplete}
+          />
+        </Suspense>
+      </>
     );
   }
 
@@ -168,6 +234,9 @@ export const App: React.FC = () => {
               onFinishWorkout={finishWorkout}
               onCancelWorkout={cancelWorkout}
               onTriggerRestTimer={triggerRestTimer}
+              warmup={activeWorkout.warmup}
+              stretch={activeWorkout.stretch}
+              onStartMobility={mode => launchMobility(mode, activeWorkout.exercises, 'active')}
             />
           </Suspense>
           </>
@@ -200,6 +269,7 @@ export const App: React.FC = () => {
                 onDismissPermanentSwap={dismissPermanentSwap}
                 onSetupVisibilityChange={setProgramSetupOpen}
                 hasActiveWorkout={!!activeWorkout}
+                onStartWarmup={handleStartHomeWarmup}
               />
             )}
 
@@ -264,6 +334,18 @@ export const App: React.FC = () => {
           onDataReload={loadData}
           onImportProgram={importSharedProgram}
           installOption={<PWAInstallOption {...pwaInstall} />}
+        />
+
+        <MobilityPlayerModal
+          isOpen={Boolean(mobilitySession)}
+          plan={mobilitySession?.plan ?? null}
+          autoAdvanceSeconds={settings.mobilityAutoAdvanceSeconds ?? 4}
+          soundEnabled={settings.soundEnabled}
+          vibrationEnabled={settings.vibrationEnabled}
+          voiceEnabled={settings.voiceEnabled}
+          savedToWorkout={mobilitySession?.target !== 'home'}
+          onClose={() => setMobilitySession(null)}
+          onComplete={handleMobilityComplete}
         />
       </Suspense>
     </div>

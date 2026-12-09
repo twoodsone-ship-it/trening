@@ -198,6 +198,22 @@ export interface ActiveExerciseSession {
 
 export type WorkoutMode = 'standard' | 'calibration';
 
+export type MobilityLength = 'short' | 'standard' | 'long';
+
+export interface MobilityEquipmentSettings {
+  band: boolean;
+  wall: boolean;
+  pullupBar: boolean;
+  machine: boolean;
+}
+
+export interface MobilityCompletionRecord {
+  completedAt: number;
+  durationSeconds: number;
+  exerciseCount: number;
+  length: MobilityLength;
+}
+
 export interface ActiveWorkout {
   templateId: string;
   templateName: string;
@@ -207,6 +223,8 @@ export interface ActiveWorkout {
   startTime: number;
   cycleWeek?: number;
   cyclePhase?: 'base' | 'progress' | 'overload' | 'deload';
+  warmup?: MobilityCompletionRecord;
+  stretch?: MobilityCompletionRecord;
   exercises: ActiveExerciseSession[];
 }
 
@@ -225,6 +243,8 @@ export interface CompletedWorkout {
   totalCardioSeconds?: number;
   cycleWeek?: number;
   cyclePhase?: 'base' | 'progress' | 'overload' | 'deload';
+  warmup?: MobilityCompletionRecord;
+  stretch?: MobilityCompletionRecord;
   exercises: {
     exerciseId: string;
     name: string;
@@ -315,6 +335,12 @@ export interface AppSettings {
   alternateHeavyLightDefault?: boolean;
   /** Preferred gym dumbbell step (1, 2, or 2.5 kg) for calibration */
   dumbbellStepKg?: 1 | 2 | 2.5;
+  /** Mobility (warmup/stretch) program length */
+  mobilityLength?: MobilityLength;
+  /** Auto-advance pause between mobility exercises in seconds (0 = manual) */
+  mobilityAutoAdvanceSeconds?: number;
+  /** Available mobility equipment flags */
+  mobilityEquipment?: MobilityEquipmentSettings;
 }
 
 export type HapticEvent =

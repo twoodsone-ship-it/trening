@@ -47,7 +47,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,gif}'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' && url.pathname.includes('/media/'),

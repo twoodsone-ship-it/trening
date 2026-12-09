@@ -114,7 +114,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   separateTemplateWeights: false,
   aiCoachAdvice: [],
   bodyWeightEntries: [],
-  alternateHeavyLightDefault: false
+  alternateHeavyLightDefault: false,
+  mobilityLength: 'standard',
+  mobilityAutoAdvanceSeconds: 4,
+  mobilityEquipment: {
+    band: false,
+    wall: true,
+    pullupBar: false,
+    machine: false
+  }
 };
 const corruptKeys = new Set<string>();
 
@@ -173,6 +181,9 @@ const ALLOWED_IMPORT_SETTINGS_KEYS = new Set<keyof AppSettings>([
   'bodyWeightGoal',
   'alternateHeavyLightDefault',
   'dumbbellStepKg',
+  'mobilityLength',
+  'mobilityAutoAdvanceSeconds',
+  'mobilityEquipment',
   'lastBackupAt',
   'reminderDismissedAt'
 ]);
@@ -399,6 +410,8 @@ export function migrateActiveSession(workout: any): ActiveWorkout | null {
     startTime: Number(workout.startTime) || Date.now(),
     cycleWeek: workout.cycleWeek,
     cyclePhase: workout.cyclePhase,
+    warmup: workout.warmup,
+    stretch: workout.stretch,
     exercises: migratedExercises
   };
 }
@@ -688,6 +701,8 @@ export const storageService = {
       totalVolumeKg: Math.round(totalVolumeKg),
       totalSets,
       totalCardioSeconds: existingWorkout.totalCardioSeconds !== undefined ? totalCardioSeconds : undefined,
+      warmup: next.warmup ?? existingWorkout.warmup,
+      stretch: next.stretch ?? existingWorkout.stretch,
       exercises: updatedExercises
     };
 
@@ -769,6 +784,25 @@ export const storageService = {
       else localStorage.setItem(STORAGE_KEYS.HISTORY, previousHistory);
       throw error;
     }
+  },
+
+  updateCompletedWorkoutMobility(
+    id: string,
+    kind: 'warmup' | 'stretch',
+    record: import('../types').MobilityCompletionRecord
+  ): CompletedWorkout | null {
+    const rawHistory = localStorage.getItem(STORAGE_KEYS.HISTORY);
+    const { valid: history, rejected } = partitionRawHistory(rawHistory);
+    const workoutIndex = history.findIndex(w => w.id === id);
+    if (workoutIndex === -1) return null;
+    const updated: CompletedWorkout = { ...history[workoutIndex], [kind]: record };
+    const nextHistory = [...history];
+    nextHistory[workoutIndex] = updated;
+    preserveCorruptValue(STORAGE_KEYS.HISTORY);
+    if (!safeSetItem(STORAGE_KEYS.HISTORY, JSON.stringify([...nextHistory, ...rejected]))) {
+      return null;
+    }
+    return updated;
   },
 
   deleteCompletedWorkout(id: string): boolean {

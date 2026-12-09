@@ -471,6 +471,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <span className="history-caption">
                       {historyTime.format(finishedAt)} · {workout.durationMinutes} мин
                       {workout.workoutMode === 'calibration' && ' · Калибровка'}
+                      {workout.warmup && ` · Разминка ${Math.max(1, Math.round(workout.warmup.durationSeconds / 60))}м`}
+                      {workout.stretch && ` · Растяжка ${Math.max(1, Math.round(workout.stretch.durationSeconds / 60))}м`}
                     </span>
                     {workout.dayType && <DayTypeBadge dayType={workout.dayType} />}
                   </span>

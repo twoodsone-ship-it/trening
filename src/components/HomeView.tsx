@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, RefreshCw, AlertTriangle, Target, Sparkles, HeartPulse } from 'lucide-react';
+import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, Flame, RefreshCw, AlertTriangle, Target, Sparkles, HeartPulse } from 'lucide-react';
 import type {
   ActiveProgram,
   CompletedWorkout,
@@ -66,6 +66,7 @@ interface HomeViewProps {
   /** Hide bottom nav while program wizard / start modals are open */
   onSetupVisibilityChange?: (open: boolean) => void;
   hasActiveWorkout?: boolean;
+  onStartWarmup?: (template: WorkoutTemplate) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -89,7 +90,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onConfirmPermanentSwap,
   onDismissPermanentSwap,
   onSetupVisibilityChange,
-  hasActiveWorkout = false
+  hasActiveWorkout = false,
+  onStartWarmup
 }) => {
   // Only force setup when user taps «Сменить» — otherwise show wizard iff no saved program
   const [forceSetup, setForceSetup] = useState(false);
@@ -277,6 +279,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button type="button" onClick={() => beginFlow(nextTemplate)} className="next-workout-readiness btn-ghost">
                 <HeartPulse className="h-4 w-4" aria-hidden="true" /> Учесть самочувствие
               </button>
+              {onStartWarmup && (
+                <button
+                  type="button"
+                  onClick={() => onStartWarmup(nextTemplate)}
+                  className="next-workout-readiness btn-secondary min-h-[48px]"
+                >
+                  <Flame className="h-4 w-4 text-accent" aria-hidden="true" /> Разминка
+                </button>
+              )}
             </div>
           )}
         </div>

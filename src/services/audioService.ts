@@ -201,12 +201,14 @@ export const soundService = {
 };
 
 let wakeLockSentinel: any = null;
+const wakeLockHolders = new Set<string>();
 
 export const wakeLockService = {
-  async requestWakeLock(): Promise<boolean> {
+  async requestWakeLock(holderId = 'default'): Promise<boolean> {
     if (typeof window === 'undefined' || !('wakeLock' in navigator)) {
       return false;
     }
+    wakeLockHolders.add(holderId);
     try {
       if (wakeLockSentinel && !wakeLockSentinel.released) {
         return true;
@@ -221,7 +223,9 @@ export const wakeLockService = {
     }
   },
 
-  async releaseWakeLock(): Promise<void> {
+  async releaseWakeLock(holderId = 'default'): Promise<void> {
+    wakeLockHolders.delete(holderId);
+    if (wakeLockHolders.size > 0) return;
     try {
       if (wakeLockSentinel && !wakeLockSentinel.released) {
         await wakeLockSentinel.release();

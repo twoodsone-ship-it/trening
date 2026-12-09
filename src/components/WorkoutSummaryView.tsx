@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Activity, Award, Clock, Dumbbell, Share2, Target, TrendingUp, Zap } from 'lucide-react';
+import { Activity, Award, CheckCircle2, Clock, Dumbbell, Share2, Sparkles, Target, TrendingUp, Zap } from 'lucide-react';
 import type { CompletedWorkout } from '../types';
 import { estimate1RM } from '../utils/estimate1RM';
 import { calculateCalibrated1RM } from '../utils/calibration';
@@ -13,6 +13,7 @@ interface WorkoutSummaryViewProps {
   workout: CompletedWorkout;
   history?: CompletedWorkout[];
   previousVolumeKg?: number;
+  onStartStretch?: () => void;
   onDone: () => void;
 }
 
@@ -20,6 +21,7 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
   workout,
   history = [],
   previousVolumeKg,
+  onStartStretch,
   onDone
 }) => {
   const isCalibration = workout.workoutMode === 'calibration';
@@ -166,6 +168,38 @@ export const WorkoutSummaryView: React.FC<WorkoutSummaryViewProps> = ({
             <Stat icon={<Activity className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />} label="Кардио" value={`${cardioMinutes}`} unit="мин" />
           )}
         </div>
+
+        {(workout.warmup || workout.stretch || onStartStretch) && (
+          <div className="surface-panel p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {workout.warmup && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent-surface)] border border-accent text-accent font-mono font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Разминка · {Math.max(1, Math.round(workout.warmup.durationSeconds / 60))} мин
+                </span>
+              )}
+              {workout.stretch && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent-surface)] border border-accent text-accent font-mono font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Растяжка · {Math.max(1, Math.round(workout.stretch.durationSeconds / 60))} мин
+                </span>
+              )}
+              {!workout.stretch && (
+                <span className="text-forge-secondary">Завершите тренировку мягкой растяжкой по работавшим мышцам</span>
+              )}
+            </div>
+            {onStartStretch && (
+              <button
+                type="button"
+                onClick={onStartStretch}
+                className="min-h-[48px] px-4 btn-secondary text-xs font-bold flex items-center gap-2 shrink-0"
+              >
+                <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
+                <span>{workout.stretch ? 'Повторить растяжку' : 'Растяжка'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {volumeDelta != null && (
           <div className={cn(

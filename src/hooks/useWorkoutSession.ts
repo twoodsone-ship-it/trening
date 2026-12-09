@@ -9,6 +9,7 @@ import type {
   DaysPerWeek,
   GymProfile,
   HeavyLightConfig,
+  MobilityCompletionRecord,
   ProgramGoal,
   ReadinessLevel,
   WorkoutSet,
@@ -589,8 +590,13 @@ export function useWorkoutSession() {
   }, [activeProgram]);
 
   const finishWorkout = useCallback((completed: CompletedWorkout) => {
+    const completedWithMobility: CompletedWorkout = {
+      ...completed,
+      warmup: completed.warmup ?? activeWorkout?.warmup,
+      stretch: completed.stretch ?? activeWorkout?.stretch
+    };
     try {
-      storageService.saveCompletedWorkout(completed);
+      storageService.saveCompletedWorkout(completedWithMobility);
     } catch {
       setFinishError(true);
       return false;
@@ -600,10 +606,10 @@ export function useWorkoutSession() {
     setActiveWorkout(null);
     setIsViewActiveWorkout(false);
     setIsRestTimerOpen(false);
-    setPendingSummary(completed);
+    setPendingSummary(completedWithMobility);
     loadData();
     return true;
-  }, [loadData]);
+  }, [activeWorkout?.stretch, activeWorkout?.warmup, loadData]);
 
   const dismissFinishError = useCallback(() => setFinishError(false), []);
 
@@ -622,6 +628,23 @@ export function useWorkoutSession() {
   const updateActiveExercises = useCallback((exercises: ActiveExerciseSession[]) => {
     setActiveWorkout(prev => (prev ? { ...prev, exercises } : null));
   }, []);
+
+  const recordActiveMobility = useCallback((kind: 'warmup' | 'stretch', record: MobilityCompletionRecord) => {
+    setActiveWorkout(prev => {
+      if (!prev) return null;
+      const next: ActiveWorkout = { ...prev, [kind]: record };
+      storageService.saveActiveWorkout(next);
+      return next;
+    });
+  }, []);
+
+  const recordCompletedMobility = useCallback((workoutId: string, kind: 'warmup' | 'stretch', record: MobilityCompletionRecord) => {
+    const updated = storageService.updateCompletedWorkoutMobility(workoutId, kind, record);
+    if (updated) {
+      setPendingSummary(prev => (prev?.id === workoutId ? updated : prev));
+      loadData();
+    }
+  }, [loadData]);
 
   const triggerRestTimer = useCallback((seconds: number, nextUp?: string) => {
     const deadline = Date.now() + seconds * 1000;
@@ -687,6 +710,8 @@ export function useWorkoutSession() {
     dismissFinishError,
     cancelWorkout,
     updateActiveExercises,
+    recordActiveMobility,
+    recordCompletedMobility,
     triggerRestTimer,
     updateSettings
   };

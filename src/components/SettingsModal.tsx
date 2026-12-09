@@ -15,7 +15,8 @@ import {
   Settings,
   SlidersHorizontal
 } from 'lucide-react';
-import { AppSettings, CompletedWorkout } from '../types';
+import { AppSettings, CompletedWorkout, MobilityEquipmentSettings, MobilityLength } from '../types';
+import { DEFAULT_MOBILITY_EQUIPMENT } from '../utils/mobilityMapping';
 import { storageService, getLocalStorageUsage, LOCALSTORAGE_BUDGET_BYTES } from '../services/storageService';
 import { downloadCsv, workoutsToCsv } from '../utils/healthExport';
 import { cn } from '../utils/cn';
@@ -447,6 +448,113 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {w} кг
                     </button>
                   ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="forge-section-label px-1 block">Разминка и растяжка</span>
+            <div className="surface-panel divide-y divide-[var(--border-subtle)]">
+              <div className="p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-sm text-forge-text">Длительность программы</span>
+                  <span className="font-mono text-xs text-accent font-bold">
+                    {(settings.mobilityLength ?? 'standard') === 'short'
+                      ? '3–5 мин'
+                      : (settings.mobilityLength ?? 'standard') === 'long'
+                        ? '8–10 мин'
+                        : '5–8 мин'}
+                  </span>
+                </div>
+                <div role="group" aria-label="Длительность разминки и растяжки" className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: 'short', label: 'Короткая' },
+                    { id: 'standard', label: 'Стандарт' },
+                    { id: 'long', label: 'Длинная' }
+                  ] as { id: MobilityLength; label: string }[]).map(opt => {
+                    const active = (settings.mobilityLength ?? 'standard') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onUpdateSettings({ ...settings, mobilityLength: opt.id })}
+                        className={cn(
+                          'min-h-[44px] flex items-center justify-center py-1.5 rounded text-xs font-semibold border',
+                          active
+                            ? 'btn-accent'
+                            : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)]'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-sm text-forge-text">Авто-переход (пауза)</span>
+                  <span className="font-mono text-xs text-accent font-bold tabular-nums">
+                    {(settings.mobilityAutoAdvanceSeconds ?? 4) === 0 ? 'Вручную' : `${settings.mobilityAutoAdvanceSeconds ?? 4} с`}
+                  </span>
+                </div>
+                <div role="group" aria-label="Пауза авто-перехода" className="grid grid-cols-4 gap-2">
+                  {[0, 3, 4, 5].map(sec => {
+                    const active = (settings.mobilityAutoAdvanceSeconds ?? 4) === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onUpdateSettings({ ...settings, mobilityAutoAdvanceSeconds: sec })}
+                        className={cn(
+                          'min-h-[44px] flex items-center justify-center py-1.5 rounded text-xs font-semibold font-mono tabular-nums border',
+                          active
+                            ? 'btn-accent'
+                            : 'bg-[var(--bg-surface-inset)] text-muted border-[var(--border-subtle)]'
+                        )}
+                      >
+                        {sec === 0 ? 'Выкл' : `${sec} с`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3.5 space-y-2.5">
+                <span className="font-semibold text-sm text-forge-text block">Инвентарь для разминки и растяжки</span>
+                <div className="grid grid-cols-1 gap-2">
+                  {([
+                    { key: 'band', label: 'Есть резина' },
+                    { key: 'pullupBar', label: 'Есть турник' },
+                    { key: 'wall', label: 'Есть стена' },
+                    { key: 'machine', label: 'Есть кардиотренажёр' }
+                  ] as { key: keyof MobilityEquipmentSettings; label: string }[]).map(item => {
+                    const eq = { ...DEFAULT_MOBILITY_EQUIPMENT, ...settings.mobilityEquipment };
+                    const checked = eq[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className="min-h-[44px] flex items-center justify-between gap-3 px-3 py-2 rounded bg-[var(--bg-surface-inset)] border border-[var(--border-subtle)] cursor-pointer"
+                      >
+                        <span className="text-sm text-forge-text">{item.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              mobilityEquipment: { ...eq, [item.key]: !checked }
+                            })
+                          }
+                          className="h-5 w-5 accent-[var(--accent)] cursor-pointer"
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             </div>

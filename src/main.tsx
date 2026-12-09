@@ -1,7 +1,18 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+
+const MobilityGallery = import.meta.env.DEV
+  ? lazy(() =>
+      import('./components/MobilityGallery').then(m => ({ default: m.MobilityGallery }))
+    )
+  : null;
+
+const isDevGallery =
+  import.meta.env.DEV &&
+  typeof window !== 'undefined' &&
+  window.location.search.includes('mobility_gallery=1');
 import './fonts.css';
 import '@fontsource/ibm-plex-sans/cyrillic-400.css';
 import '@fontsource/ibm-plex-sans/cyrillic-500.css';
@@ -30,7 +41,13 @@ if (typeof window !== 'undefined') {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      {isDevGallery && MobilityGallery ? (
+        <Suspense fallback={<div className="min-h-screen bg-forge-base" />}>
+          <MobilityGallery />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   </React.StrictMode>
 );

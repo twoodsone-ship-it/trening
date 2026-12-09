@@ -16,10 +16,10 @@ async function eventually(check, reason, maxAttempts = 120) {
     }
     await delay(50);
   }
-  throw new Error(reason);
+  throw new Error(typeof reason === 'function' ? reason() : reason);
 }
 
-async function startBrowser() {
+async function startBrowserOnce() {
   const tempRoot = await realpath(tmpdir());
   const profile = await mkdtemp(join(tempRoot, 'ironforge-audit-chrome-'));
   const executable = process.env.IRONFORGE_CHROME ||
@@ -27,7 +27,7 @@ async function startBrowser() {
   const chromeArgs = [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
-    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : []),
+    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-background-networking'] : []),
     'about:blank'
   ];
   const chrome = spawn(executable, chromeArgs, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -61,7 +61,10 @@ async function startBrowser() {
         throw new Error(`Chrome exited before DevToolsActivePort (${exitInfo})${stderrText ? `: ${stderrText}` : ''}`);
       }
       return readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => undefined);
-    }, 'Chrome did not start', 240);
+    }, () => {
+      const stderrText = stderrChunks.join('').trim();
+      return `Chrome did not start${stderrText ? `: ${stderrText}` : ''}`;
+    }, 600);
     const [port, path] = endpoint.split(/\r?\n/);
     const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
     await new Promise((resolve, reject) => {
@@ -134,6 +137,14 @@ async function startBrowser() {
   } catch (error) {
     await cleanup();
     throw error;
+  }
+}
+
+async function startBrowser() {
+  try {
+    return await startBrowserOnce();
+  } catch {
+    return await startBrowserOnce();
   }
 }
 

@@ -73,18 +73,34 @@ describe('audio ducking helper and AudioSession integration', () => {
     expect(result).toBe('hello');
   });
 
-  it('wraps beeps, chime, and speech countdown without crashing', () => {
+  it('wraps beeps, chime, speech countdown, and mobility cues without crashing', () => {
+    const mockAudioSession = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', {
+      value: mockAudioSession,
+      configurable: true,
+      writable: true
+    });
+
     expect(() => {
       soundService.playCountdownBeep();
       soundService.playRestFinishedChime();
       soundService.speakCountdown(3, false);
       soundService.speakCountdown(0, false);
+      soundService.speakCue('Смени сторону', false, true);
     }).not.toThrow();
+
+    expect(mockAudioSession.type).toBe('transient');
+    vi.advanceTimersByTime(2200);
+    expect(mockAudioSession.type).toBe('auto');
+
+    soundService.speakCue('Смени сторону', false, false);
+    expect(mockAudioSession.type).toBe('auto');
   });
 
-  it('defaults audioDuckingEnabled to true in storageService', () => {
+  it('defaults audioDuckingEnabled to true and theme to light in storageService', () => {
     localStorage.clear();
     const settings = storageService.getSettings();
     expect(settings.audioDuckingEnabled).toBe(true);
+    expect(settings.theme).toBe('light');
   });
 });

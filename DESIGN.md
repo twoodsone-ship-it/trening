@@ -1,16 +1,17 @@
-# IronForge — Индустриальная кузница
+# IronForge — Cobalt Mobile UI
 
 ## Направление дизайна
 
-Чёткий инструментальный дневник тренировок для работы в зале одной рукой: тёплый матовый тёмный металл, жёсткие рамки `1–2 px`, минимальные радиусы `2–4 px`, моноширинная типографика с `tabular-nums`, линейные SVG-иконки (`lucide-react`) без эмодзи, градиентов, блюра и неоновых свечений.
+Чёткий инструментальный дневник тренировок для работы в зале одной рукой: светлый высококонтрастный кобальтово-белый интерфейс с чёткими границами `1–2 px`, скруглениями `9 / 12 / 17 px`, табличными цифрами (`tabular-nums`), линейными SVG-иконками (`lucide-react`) без эмодзи, градиентов, блюра и неоновых свечений.
 
 ## Токены (единый источник: `src/index.css`)
 
-- Фон: `--bg-base: #0E0E0C`
-- Поверхности: `--bg-surface: #161613`, `--bg-surface-elevated: #1F1E1A`
-- Текст: `--text-primary: #F2EFE9`, `--text-muted: #948F84`
-- Границы: `--border-subtle: #2B2A24`, `--border-strong: #424037`
-- Акцент: `--accent: #FF5A1F` (раскалённый металл — только главные действия и активные состояния)
-- Радиусы: `--radius-sm: 2px`, `--radius-md: 3px`, `--radius-lg: 4px`
-- Заголовки / цифры: `Oswald` (`--font-display`) и `JetBrains Mono` (`--font-mono`, локально)
-- Основной текст: `IBM Plex Sans` (`--font-sans`, локально)
+- Схема: `color-scheme: light` (используется только светлая тема)
+- Фон: `--bg-base: #F2F5FB`
+- Поверхности: `--bg-surface: #FFFFFF`, `--bg-surface-elevated: #FFFFFF`, `--bg-surface-inset: #EDF2F9`
+- Текст: `--text-primary: #13213B`, `--text-secondary: #394C6B`, `--text-muted: #526581`
+- Границы: `--border-subtle: #DDE5F1`, `--border-strong: #7586A1`
+- Акцент: `--accent: #2454D9` (наведение `#1D43B5`, поверхность `#E6EEFF`, текст на акценте `#FFFFFF`)
+- Радиусы: `--radius-sm: 9px`, `--radius-md: 12px`, `--radius-lg: 17px`
+- Основной текст и заголовки: `IBM Plex Sans` (`--font-sans`, локально через `@fontsource/ibm-plex-sans`)
+- Моноширинный шрифт и таймеры: `JetBrains Mono` (`--font-mono`, локально через `@fontsource/jetbrains-mono`)

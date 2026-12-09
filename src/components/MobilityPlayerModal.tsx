@@ -29,6 +29,7 @@ interface MobilityPlayerModalProps {
   soundEnabled?: boolean;
   vibrationEnabled?: boolean;
   voiceEnabled?: boolean;
+  audioDuckingEnabled?: boolean;
   savedToWorkout?: boolean;
   onClose: () => void;
   onComplete: (record: MobilityCompletionRecord) => void;
@@ -60,6 +61,7 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
   soundEnabled = true,
   vibrationEnabled = true,
   voiceEnabled = true,
+  audioDuckingEnabled = true,
   savedToWorkout = true,
   onClose,
   onComplete
@@ -114,7 +116,7 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
       );
       onComplete({
         completedAt: Date.now(),
-        durationSeconds: Math.min(plan.totalSeconds, Math.max(elapsedSec, Math.round(plan.totalSeconds * 0.5))),
+        durationSeconds: Math.min(plan.totalSeconds, Math.max(1, elapsedSec)),
         exerciseCount: exercises.length,
         length: plan.length
       });
@@ -148,14 +150,15 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
   const advanceAfterExercise = useCallback(() => {
     if (exerciseFinishedRef.current) return;
     exerciseFinishedRef.current = true;
-    if (soundEnabled) soundService.playRestFinishedChime();
+    if (soundEnabled) soundService.playRestFinishedChime(audioDuckingEnabled);
     if (vibrationEnabled) soundService.haptic('timerDone');
 
     if (currentIndex + 1 >= exercises.length) {
       if (voiceEnabled) {
-        soundService.speak(
+        soundService.speakCue(
           plan?.mode === 'warmup' ? 'Разминка выполнена' : 'Растяжка выполнена',
-          true
+          true,
+          audioDuckingEnabled
         );
       }
       finishProgram();
@@ -169,7 +172,11 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
       lastBeepRef.current = -1;
       deadlineRef.current = Date.now() + autoAdvanceSeconds * 1000;
       if (voiceEnabled && exercises[currentIndex + 1]) {
-        soundService.speak(`Далее: ${exercises[currentIndex + 1].name}`, true);
+        soundService.speakCue(
+          `Далее: ${exercises[currentIndex + 1].name}`,
+          true,
+          audioDuckingEnabled
+        );
       }
     } else {
       setPhaseMode('transition');
@@ -177,6 +184,7 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
       setIsRunning(false);
     }
   }, [
+    audioDuckingEnabled,
     autoAdvanceSeconds,
     currentIndex,
     exercises,
@@ -205,14 +213,14 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
         ) {
           sideCueFiredRef.current = true;
           setSideSwitched(true);
-          if (soundEnabled) soundService.playCountdownBeep();
+          if (soundEnabled) soundService.playCountdownBeep(audioDuckingEnabled);
           if (vibrationEnabled) soundService.haptic('setComplete');
-          if (voiceEnabled) soundService.speak('Смени сторону', true);
+          if (voiceEnabled) soundService.speakCue('Смени сторону', true, audioDuckingEnabled);
         }
 
         if (remaining > 0 && remaining <= 3 && remaining !== lastBeepRef.current) {
           lastBeepRef.current = remaining;
-          if (soundEnabled) soundService.playCountdownBeep();
+          if (soundEnabled) soundService.playCountdownBeep(audioDuckingEnabled);
           if (vibrationEnabled) soundService.haptic('timerTick');
         }
 
@@ -239,6 +247,7 @@ export const MobilityPlayerModal: React.FC<MobilityPlayerModalProps> = ({
     soundEnabled,
     vibrationEnabled,
     voiceEnabled,
+    audioDuckingEnabled,
     advanceAfterExercise,
     startExerciseAt
   ]);

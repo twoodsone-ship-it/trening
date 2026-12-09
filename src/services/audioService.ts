@@ -197,6 +197,12 @@ export const soundService = {
       }
       this.speak(String(seconds), enabled);
     }, seconds <= 0 ? 2000 : 800, duckingEnabled);
+  },
+
+  speakCue(text: string, enabled = true, duckingEnabled?: boolean, durationMs = 1800) {
+    withDucking(() => {
+      this.speak(text, enabled);
+    }, durationMs, duckingEnabled);
   }
 };
 

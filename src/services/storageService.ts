@@ -107,7 +107,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultRestSeconds: 90,
   barbellWeightKg: 20,
   unit: 'kg',
-  theme: 'dark',
+  theme: 'light',
   currentWeek: 'A',
   heavyLightConfig: normalizeHeavyLightConfig(),
   heavyCompoundOnly: true,
@@ -198,6 +198,7 @@ function sanitizeImportedSettings(raw: Record<string, unknown>): AppSettings {
   return {
     ...DEFAULT_SETTINGS,
     ...(cleaned as Partial<AppSettings>),
+    theme: 'light',
     separateTemplateWeights: cleaned.separateTemplateWeights === true,
     focusIntroEnabled: cleaned.focusIntroEnabled !== false,
     skipRpePrompt: cleaned.skipRpePrompt === true,
@@ -1027,6 +1028,7 @@ export const storageService = {
         return {
           ...DEFAULT_SETTINGS,
           ...parsed,
+          theme: 'light',
           separateTemplateWeights: parsed?.separateTemplateWeights === true,
           focusIntroEnabled: parsed?.focusIntroEnabled !== false,
           skipRpePrompt: parsed?.skipRpePrompt === true,

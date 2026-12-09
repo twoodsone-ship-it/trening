@@ -184,6 +184,7 @@ export const App: React.FC = () => {
             soundEnabled={settings.soundEnabled}
             vibrationEnabled={settings.vibrationEnabled}
             voiceEnabled={settings.voiceEnabled}
+            audioDuckingEnabled={settings.audioDuckingEnabled ?? true}
             savedToWorkout={mobilitySession?.target !== 'home'}
             onClose={() => setMobilitySession(null)}
             onComplete={handleMobilityComplete}
@@ -343,6 +344,7 @@ export const App: React.FC = () => {
           soundEnabled={settings.soundEnabled}
           vibrationEnabled={settings.vibrationEnabled}
           voiceEnabled={settings.voiceEnabled}
+          audioDuckingEnabled={settings.audioDuckingEnabled ?? true}
           savedToWorkout={mobilitySession?.target !== 'home'}
           onClose={() => setMobilitySession(null)}
           onComplete={handleMobilityComplete}

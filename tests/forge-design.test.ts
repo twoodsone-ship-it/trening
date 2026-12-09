@@ -15,8 +15,8 @@ import type { AppSettings, CompletedWorkout } from '../src/types';
 
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 
-describe('Industrial Forge UI compliance', () => {
-  it('defines the updated dark palette, card radii and local fonts', () => {
+describe('Cobalt Light UI compliance', () => {
+  it('defines the cobalt light palette, card radii, local fonts, and light-only state', () => {
     const nodeProcess = (globalThis as unknown as {
       process?: { getBuiltinModule?: (id: string) => { readFileSync: (p: string, e: string) => string } };
     }).process;
@@ -27,7 +27,10 @@ describe('Industrial Forge UI compliance', () => {
     const tw = fsMod!.readFileSync('tailwind.config.js', 'utf8');
     const mainTsx = fsMod!.readFileSync('src/main.tsx', 'utf8');
     const html = fsMod!.readFileSync('index.html', 'utf8');
+    const sessionHook = fsMod!.readFileSync('src/hooks/useWorkoutSession.ts', 'utf8');
+    const storageTs = fsMod!.readFileSync('src/services/storageService.ts', 'utf8');
 
+    expect(css).toContain('color-scheme: light');
     expect(css).toContain('--bg-base: #F2F5FB');
     expect(css).toContain('--accent: #2454D9');
     expect(css).toContain('--radius-sm: 9px');
@@ -44,7 +47,9 @@ describe('Industrial Forge UI compliance', () => {
 
     expect(mainTsx).toContain('@fontsource/ibm-plex-sans');
     expect(mainTsx).toContain('@fontsource/jetbrains-mono');
-    expect(html).toContain('content="#F2F5FB');
+    expect(html).toContain('content="#F2F5FB"');
+    expect(sessionHook).not.toContain("classList.add('dark')");
+    expect(storageTs).toContain("theme: 'light'");
   });
 
   it('strips emojis from progression badge and analysis strings via cleanBadgeText', () => {
@@ -63,7 +68,7 @@ describe('Industrial Forge UI compliance', () => {
       barbellWeightKg: 20,
       defaultRestSeconds: 90,
       unit: 'kg',
-      theme: 'dark',
+      theme: 'light',
       currentWeek: 'A',
       activeProgram: built.program,
       heavyCompoundOnly: true

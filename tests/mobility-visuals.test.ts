@@ -1,9 +1,14 @@
+import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MOBILITY_CATALOG } from '../src/data/mobilityCatalog';
 import { MOBILITY_GIFS } from '../src/data/mobilityVisuals';
 import { MOBILITY_POSE_ANIMATIONS } from '../src/data/mobilityPoses';
 import { EXERCISE_CATALOG, EXERCISE_GIF_MAP } from '../src/data/exerciseCatalog';
 import { computeJoints } from '../src/utils/poseKinematics';
+import { MobilityVisual } from '../src/components/MobilityVisual';
+import { MobilityPlayerModal } from '../src/components/MobilityPlayerModal';
+import { generateMobilityPlan } from '../src/services/mobilityGenerator';
 
 const nodeProcess = (globalThis as unknown as {
   process?: {
@@ -76,5 +81,49 @@ describe('mobility visuals coverage and safety', () => {
       .filter(ex => !ex.gifUrl && !EXERCISE_GIF_MAP[ex.id])
       .map(ex => ex.id);
     expect(missing).toEqual([]);
+  });
+
+  it('renders static canvas instead of animated GIF when prefers-reduced-motion matches', () => {
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const gifEx = MOBILITY_CATALOG.find(ex => Boolean(MOBILITY_GIFS[ex.id]));
+    expect(gifEx).toBeTruthy();
+
+    Object.defineProperty(globalThis, 'window', {
+      value: { matchMedia: () => ({ matches: true }) },
+      configurable: true,
+      writable: true
+    });
+    try {
+      const reducedHtml = renderToString(React.createElement(MobilityVisual, { exercise: gifEx! }));
+      expect(reducedHtml).toContain('<canvas');
+      expect(reducedHtml).not.toContain('<img');
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        value: prevWindow,
+        configurable: true,
+        writable: true
+      });
+    }
+
+    const normalHtml = renderToString(React.createElement(MobilityVisual, { exercise: gifEx! }));
+    expect(normalHtml).toContain('<img');
+  });
+
+  it('renders MobilityPlayerModal safely in SSR with audioDuckingEnabled prop', () => {
+    const plan = generateMobilityPlan({
+      mode: 'warmup',
+      exercises: [{ id: 'bench-press', name: 'Жим лёжа', category: 'Chest' }]
+    });
+    const html = renderToString(
+      React.createElement(MobilityPlayerModal, {
+        isOpen: true,
+        plan,
+        audioDuckingEnabled: true,
+        onClose: () => {},
+        onComplete: () => {}
+      })
+    );
+    expect(html).toContain('mobility-player-title');
+    expect(html).toContain(plan.exercises[0].name);
   });
 });

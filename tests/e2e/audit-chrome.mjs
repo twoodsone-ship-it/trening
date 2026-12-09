@@ -26,7 +26,9 @@ async function startBrowser() {
     (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome');
   const chrome = spawn(executable, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', 'about:blank'
+    '--no-first-run', '--no-default-browser-check',
+    ...(process.env.CI ? ['--no-sandbox'] : []),
+    'about:blank'
   ], { windowsHide: true, stdio: 'ignore' });
   let spawnError;
   chrome.on('error', error => { spawnError = error; });
@@ -218,6 +220,22 @@ async function checkStageOne(page, url, width) {
     select.value = 'a';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  await page.click('Разминка');
+  await page.waitFor(() => Boolean(document.getElementById('mobility-player-title')));
+  await page.waitFor(() => {
+    const root = document.querySelector('[aria-labelledby="mobility-player-title"]');
+    if (!root) return false;
+    const img = root.querySelector('img');
+    if (img) return img.complete && img.naturalWidth > 0;
+    return Boolean(root.querySelector('svg'));
+  });
+  await auditScreen(page, width, 'mobility player');
+  await page.click('Пауза');
+  await page.waitFor(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Старт'));
+  await page.click('Пропустить');
+  await page.waitFor(() => document.getElementById('mobility-player-title')?.textContent?.startsWith('2 из '));
+  await page.click('Закончить');
+  await page.waitFor(() => !document.getElementById('mobility-player-title'));
   await page.click('Начать тренировку');
   assert.equal(await page.run(() => Boolean(document.getElementById('readiness-title'))), false);
   const active = await page.waitFor(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1')));
@@ -444,6 +462,7 @@ async function checkOfflineAndLegacy(page, width) {
   await page.command('Network.emulateNetworkConditions', { ...conditions, offline: true });
   await page.command('Page.reload', {});
   await page.waitFor(() => !navigator.onLine && Boolean(document.querySelector('.rest-timer-compact')));
+  assert.equal(await page.run(async () => (await fetch('./mobility/oLrKqDH.gif')).ok), true);
   assert.deepEqual(await page.run(() => JSON.parse(localStorage.getItem('ironforge_active_session_v1'))), savedWorkout);
   assert.equal(await page.run(() => sessionStorage.getItem('ironforge_rest_ends_at')), savedDeadline);
   await page.click('Пропустить отдых');

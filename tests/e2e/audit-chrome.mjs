@@ -6,8 +6,8 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { preview } from 'vite';
 
-async function eventually(check, reason) {
-  for (let attempt = 0; attempt < 120; attempt++) {
+async function eventually(check, reason, maxAttempts = 120) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const result = await check();
       if (result) return result;
@@ -24,14 +24,23 @@ async function startBrowser() {
   const profile = await mkdtemp(join(tempRoot, 'ironforge-audit-chrome-'));
   const executable = process.env.IRONFORGE_CHROME ||
     (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome');
-  const chrome = spawn(executable, [
+  const chromeArgs = [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check',
-    ...(process.env.CI ? ['--no-sandbox'] : []),
+    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : []),
     'about:blank'
-  ], { windowsHide: true, stdio: 'ignore' });
+  ];
+  const chrome = spawn(executable, chromeArgs, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   let spawnError;
+  let exitInfo = '';
+  const stderrChunks = [];
+  chrome.stderr?.on('data', chunk => {
+    if (stderrChunks.length < 32) stderrChunks.push(String(chunk));
+  });
   chrome.on('error', error => { spawnError = error; });
+  chrome.on('exit', (code, signal) => {
+    exitInfo = `code=${code} signal=${signal ?? 'none'}`;
+  });
 
   const cleanup = async () => {
     if (chrome.exitCode === null && chrome.pid) {
@@ -47,8 +56,12 @@ async function startBrowser() {
   try {
     const endpoint = await eventually(async () => {
       if (spawnError) throw spawnError;
+      if (exitInfo) {
+        const stderrText = stderrChunks.join('').trim();
+        throw new Error(`Chrome exited before DevToolsActivePort (${exitInfo})${stderrText ? `: ${stderrText}` : ''}`);
+      }
       return readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => undefined);
-    }, 'Chrome did not start');
+    }, 'Chrome did not start', 240);
     const [port, path] = endpoint.split(/\r?\n/);
     const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
     await new Promise((resolve, reject) => {

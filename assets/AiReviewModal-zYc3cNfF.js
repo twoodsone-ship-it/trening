@@ -1,4 +1,4 @@
-import{r as W,j as e}from"./vendor-react-BgoCxs37.js";import{W as J,X as ne,m as G,Y as oe,C as ie,Z as ce,p as z,V as le,E as de,$ as pe,y as ue,u as me,a0 as he,a1 as ge,c as C}from"./index-mHlXY-ql.js";import{E as U,F as fe}from"./exercise-catalog-CNfICLAr.js";import{f as xe,X as be,Y as Q,_ as ye,R as $e,C as ve,$ as we,W as je}from"./vendor-icons-DyO2XSj0.js";const Ne=`Ты тренер по силовым тренировкам. Ниже мои тренировки из приложения. Ответь по структуре:
+import{r as W,j as e}from"./vendor-react-BgoCxs37.js";import{W as J,X as ne,m as G,Y as oe,C as ie,Z as ce,p as z,V as le,E as de,$ as pe,y as ue,u as me,a0 as he,a1 as ge,c as C}from"./index-Dhp7mXCm.js";import{E as U,F as fe}from"./exercise-catalog-CNfICLAr.js";import{f as xe,X as be,Y as Q,_ as ye,R as $e,C as ve,$ as we,W as je}from"./vendor-icons-DyO2XSj0.js";const Ne=`Ты тренер по силовым тренировкам. Ниже мои тренировки из приложения. Ответь по структуре:
 1) общая оценка периода;
 2) где есть прогресс, а где застой, и почему;
 3) объём по группам мышц на неделю: где перебор и где недобор;
